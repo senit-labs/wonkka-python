@@ -2,6 +2,10 @@
 
 Every release of the Wonkka API and its SDKs, which share one version.
 
+## 1.2.1 (2026-12-18)
+
+No changes to the API. The SDKs were fixed or improved.
+
 ## 1.2.0 (2026-12-18)
 
 - Added the value "records": `GET /account response.modules[]`.
