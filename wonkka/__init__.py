@@ -33,8 +33,8 @@ class AccessCheck(TypedDict):
     location_id: str
     # Whether the door opens for them now.
     allowed: bool
-    # Why. `membership_current` lets them in. `no_subscription`: not a member. `access_not_included`: their plan does not cover visits. `membership_not_started`: it starts later. `expired_membership`: the paid period ended, even while the plan's days to pay still run. `benefit_exhausted`: no visits left. `inactive_subscription`: `past_due`, paused, cancelled, or held by a payment dispute. `customer_not_found`: nobody with that document or code. `ambiguous_document`: several customers share the document, so nobody is named.
-    reason_code: Literal["membership_current", "no_subscription", "access_not_included", "membership_not_started", "expired_membership", "benefit_exhausted", "inactive_subscription", "customer_not_found", "ambiguous_document"]
+    # Why. `membership_current` lets them in. `no_subscription`: not a member. `access_not_included`: their plan does not cover visits. `membership_not_started`: it starts later. `expired_membership`: the paid period ended, even while the plan's days to pay still run. `benefit_exhausted`: no visits left. `record_required`: the business asks for a record (a medical clearance, for example) they have not given or that expired. `inactive_subscription`: `past_due`, paused, cancelled, or held by a payment dispute. `customer_not_found`: nobody with that document or code. `ambiguous_document`: several customers share the document, so nobody is named.
+    reason_code: Literal["membership_current", "no_subscription", "access_not_included", "membership_not_started", "expired_membership", "benefit_exhausted", "record_required", "inactive_subscription", "customer_not_found", "ambiguous_document"]
     # Who it is. Null when nobody was found.
     customer: AccessCheckCustomer | None
     # The membership that decided it. Null when the customer has none.
@@ -67,7 +67,7 @@ class Account(TypedDict):
     environment: Literal["live", "test"]
     workspace: AccountWorkspace
     # What the workspace has switched on in the locations the key reaches. An endpoint of a module that is off answers with its `*.not_enabled` error.
-    modules: List[Literal["reservations", "rentals", "classes", "memberships", "access", "commerce", "counter", "work_orders", "payments", "staff", "resources", "analytics", "advanced_catalog", "satisfaction_surveys", "automatic_printing", "electronic_invoicing"]]
+    modules: List[Literal["reservations", "rentals", "classes", "memberships", "access", "commerce", "counter", "work_orders", "records", "payments", "staff", "resources", "analytics", "advanced_catalog", "satisfaction_surveys", "automatic_printing", "electronic_invoicing"]]
     api_key: AccountApiKey
 
 
@@ -88,7 +88,7 @@ class AccountWorkspace(TypedDict):
 class AccountApiKey(TypedDict):
     id: str
     name: str
-    scopes: List[Literal["locations:read", "products:read", "products:write", "customers:read", "customers:write", "customers.notes:read", "customers.notes:write", "conversations:read", "conversations:write", "messages:read", "surveys:read", "assistant.knowledge:read", "assistant.knowledge:write", "orders:read", "orders:write", "bookings:read", "bookings:write", "services:write", "classes:read", "classes:write", "memberships:read", "memberships:write", "work_orders:read", "work_orders:write", "access:read", "access:write", "payments:read", "payments:write", "refunds:write", "invoices:read", "events:read", "webhooks:read", "webhooks:write"]]
+    scopes: List[Literal["locations:read", "products:read", "products:write", "customers:read", "customers:write", "customers.notes:read", "customers.notes:write", "records:read", "records:write", "conversations:read", "conversations:write", "messages:read", "surveys:read", "assistant.knowledge:read", "assistant.knowledge:write", "orders:read", "orders:write", "bookings:read", "bookings:write", "services:write", "classes:read", "classes:write", "memberships:read", "memberships:write", "work_orders:read", "work_orders:write", "access:read", "access:write", "payments:read", "payments:write", "refunds:write", "invoices:read", "events:read", "webhooks:read", "webhooks:write"]]
     # The only location the key reaches, or null when it reaches all.
     location_id: str | None
 
@@ -460,6 +460,8 @@ class _BookingCreateRequired(TypedDict):
 class BookingCreate(_BookingCreateRequired, total=False):
     # Your own id for the booking. Sending the same one again creates nothing new and answers with the booking already made, so a retry is safe. An id another kind of record holds, or a record outside the key's location, is refused with `request.invalid` on `external_id`; so is the same id sent for a different customer by a key without `bookings:read`.
     external_id: str
+    # Who comes, when it is not the customer who books, such as their son. The team sees the name on the booking, and the records the business asks for are that person's. The confirmation and the payment stay the customer's.
+    attendee_name: str
     # When it ends. Left out, the service's own duration decides.
     ends_at: str
     # Who attends it. Required when the service needs a professional.
@@ -470,7 +472,7 @@ class BookingCreate(_BookingCreateRequired, total=False):
     discount_code: str
     # How the customer pays ahead, one of the service's `payment_methods`. A booking with something to pay ahead (the service's `prepayment`, or the deposit the business asks of a customer who missed or moved bookings) then waits as `pending_payment`, and the customer gets the payment request on WhatsApp; one with nothing to pay ahead is confirmed, at that way's price. Left out, the customer pays at the place and the booking is confirmed, but only when nothing has to be paid ahead: a booking that has to be is refused with `booking.rejected`, so leaving this out never skips a prepayment. Where the location takes no payment ahead (the service's `payment_methods` is empty), such a booking is made as `pending_payment` and waits for its payment, which `GET /payments` lists, to be confirmed with `POST /payments/{id}/confirm`.
     payment_method: Literal["online", "online_transfer", "bank_transfer"]
-    # For a system the team operates, such as the front desk's: `true` books as the team would in the panel. The minimum notice and the booking window, which bind only what customers book on their own, are not applied; the deposit asked of a customer who missed or moved bookings is not asked; and `payment_method` can be left out of a booking whose service has a `prepayment`: the customer pays at the place, and the booking waits as `pending_payment` until its payment, which `GET /payments` lists, is confirmed with `POST /payments/{id}/confirm`, as when the team picks paying at the place. The panel has no way to confirm such a booking unpaid, so neither does this. Left out, `false`.
+    # For a system the team operates, such as the front desk's: `true` books as the team would in the panel. The minimum notice, the booking window and the records the business requires before booking, which bind only what customers book on their own, are not applied; the deposit asked of a customer who missed or moved bookings is not asked; and `payment_method` can be left out of a booking whose service has a `prepayment`: the customer pays at the place, and the booking waits as `pending_payment` until its payment, which `GET /payments` lists, is confirmed with `POST /payments/{id}/confirm`, as when the team picks paying at the place. The panel has no way to confirm such a booking unpaid, so neither does this. Left out, `false`.
     override_rules: bool
 
 
@@ -523,6 +525,82 @@ class BookingPaymentAmount(TypedDict):
 
     amount: int
     currency: str
+
+
+class BookingRepeat(TypedDict):
+    """A booking repeated on other dates, date by date."""
+
+    object: Literal["booking_repeat"]
+    # The booking repeated.
+    booking_id: str
+    # Each date asked for, in order.
+    dates: List[BookingRepeatDatesItem]
+
+
+class BookingRepeatDatesItem(TypedDict):
+    # A moment in UTC, in ISO 8601.
+    starts_at: str
+    # `booked` carries its `booking`; `unavailable` was not booked, and `detail` says why.
+    status: Literal["booked", "unavailable"]
+    booking: Booking | None
+    detail: str | None
+
+
+class BookingRepeatCreate(TypedDict, total=False):
+    # For a series: how often it comes back after the booking, always at the same local time. `week` and `two_weeks` keep its weekday; `month` its day of the month, or the last one of a shorter month. Send it with `count`, or send `starts_at` instead.
+    every: Literal["week", "two_weeks", "month"]
+    # With `every`: how many bookings to add, the one that is repeated aside. Dates that already passed are skipped, so an old booking repeats from the next date on.
+    count: int
+    # To book it again at times of your choice, in ISO 8601: one to duplicate the booking, several for dates with no fixed interval. Send it instead of `every` and `count`.
+    starts_at: List[str]
+    # Who attends the copies. Left out, the same person.
+    professional_id: str
+    # The unit the copies take. Left out, the same one when the customer chooses the unit of that service, or the first free one when they do not.
+    resource_id: str
+    # For a system the team operates: `true` books as the team would in the panel, as in `POST /bookings`. The minimum notice, the booking window and the records the business requires are not applied. Left out, `false`.
+    override_rules: bool
+    # What to do with a date that cannot be booked. Left out or `false`, none is booked and the error's `issues` say which dates and why; `true` books the others and marks that one `unavailable`.
+    skip_unavailable: bool
+    # How the customer pays each copy ahead, as in `POST /bookings`: each one with something to pay ahead waits as `pending_payment` with a payment request of its own.
+    payment_method: Literal["online", "online_transfer", "bank_transfer"]
+    # Your own id for the repetition. Each booking gets it as its `external_id`, followed by `:` and its local start (`SERIE-12:2026-12-08T12:00`), so sending the same dates again answers with the bookings already made.
+    external_id: str
+
+
+class BookingRepeatPreview(TypedDict):
+    """The dates a booking can be repeated on. Nothing is booked."""
+
+    object: Literal["booking_repeat_preview"]
+    # The booking repeated.
+    booking_id: str
+    # Each date asked for, in order.
+    dates: List[BookingRepeatPreviewDatesItem]
+
+
+class BookingRepeatPreviewDatesItem(TypedDict):
+    # A moment in UTC, in ISO 8601.
+    starts_at: str
+    # A moment in UTC, in ISO 8601.
+    ends_at: str
+    # Whether the booking can be repeated then.
+    available: bool
+    # Why it cannot: the time is taken, outside the hours or beyond what customers may book. Null when it can.
+    detail: str | None
+
+
+class BookingRepeatPreviewCreate(TypedDict, total=False):
+    # For a series: how often it comes back after the booking, always at the same local time. `week` and `two_weeks` keep its weekday; `month` its day of the month, or the last one of a shorter month. Send it with `count`, or send `starts_at` instead.
+    every: Literal["week", "two_weeks", "month"]
+    # With `every`: how many bookings to add, the one that is repeated aside. Dates that already passed are skipped, so an old booking repeats from the next date on.
+    count: int
+    # To book it again at times of your choice, in ISO 8601: one to duplicate the booking, several for dates with no fixed interval. Send it instead of `every` and `count`.
+    starts_at: List[str]
+    # Who attends the copies. Left out, the same person.
+    professional_id: str
+    # The unit the copies take. Left out, the same one when the customer chooses the unit of that service, or the first free one when they do not.
+    resource_id: str
+    # For a system the team operates: `true` books as the team would in the panel, as in `POST /bookings`. The minimum notice, the booking window and the records the business requires are not applied. Left out, `false`.
+    override_rules: bool
 
 
 class _BookingRescheduleRequired(TypedDict):
@@ -1077,6 +1155,99 @@ class CustomerNotesWrite(TypedDict):
     notes: str | None
 
 
+class CustomerRecord(TypedDict):
+    """That a customer has a record: which, from when and until when. What it says, its files and its signature are never part of the API."""
+
+    id: str
+    object: Literal["customer_record"]
+    location_id: str
+    # Whose it is. Their name and phone are read from `GET /customers/{id}`, with its own scope.
+    customer: CustomerRecordCustomer
+    # Who it is about, when it is someone the customer books for, such as their son. Null: the customer themselves.
+    attendee_name: str | None
+    # The record type.
+    type: CustomerRecordType
+    # The visit it was written for, when there is one.
+    booking_id: str | None
+    standing: Literal["valid", "expiring", "expired"]
+    # Whether it was signed. A signed record never changes.
+    signed: bool
+    # Whether the customer filled it in from a link.
+    filled_by_customer: bool
+    # The date on the record.
+    recorded_at: str
+    # When it stops being valid. Null: never.
+    expires_at: str | None
+    # A moment in UTC, in ISO 8601.
+    created_at: str
+
+
+class CustomerRecordCustomer(TypedDict):
+    """Whose it is. Their name and phone are read from `GET /customers/{id}`, with its own scope."""
+
+    id: str
+    external_id: str | None
+
+
+class CustomerRecordType(TypedDict):
+    """The record type."""
+
+    id: str
+    # What the business calls it. Null when the type is `restricted`.
+    name: str | None
+    # Whether only some of the team may read its records. Its name then stays out of the API.
+    restricted: bool
+
+
+class CustomerRecordList(TypedDict):
+    object: Literal["list"]
+    data: List[CustomerRecord]
+    # Send it as `cursor` to read the next page. Null on the last page.
+    next_cursor: str | None
+
+
+class CustomerRecordStanding(TypedDict):
+    """How a customer stands with each record the business keeps."""
+
+    object: Literal["customer_record_standing"]
+    customer_id: str
+    # Who it is about, when it is someone the customer books for, such as their son. Null: the customer themselves.
+    attendee_name: str | None
+    location_id: str
+    types: List[CustomerRecordStandingTypesItem]
+
+
+class CustomerRecordStandingTypesItem(TypedDict):
+    # The record type.
+    type: CustomerRecordStandingTypesItemType
+    # Whether a booking or the door asks for it.
+    required: bool
+    # `missing`: never given. `valid`. `expiring`: valid, with 15 days or less left. `expired`. Null for a type written on each visit, which nobody owes.
+    standing: Literal["missing", "valid", "expiring", "expired"] | None
+    # When the one that lasts longest stops being valid, or stopped. Null when there is none or it never expires.
+    expires_at: str | None
+    # The link the customer has and did not answer yet, if any. `POST /record-requests` gives its `url` again.
+    open_request: CustomerRecordStandingTypesItemOpenRequest | None
+
+
+class CustomerRecordStandingTypesItemType(TypedDict):
+    """The record type."""
+
+    id: str
+    # What the business calls it. Null when the type is `restricted`.
+    name: str | None
+    # Whether only some of the team may read its records. Its name then stays out of the API.
+    restricted: bool
+
+
+class CustomerRecordStandingTypesItemOpenRequest(TypedDict):
+    id: str
+    # A moment in UTC, in ISO 8601.
+    created_at: str
+    # A moment in UTC, in ISO 8601.
+    expires_at: str
+
+
 class CustomerWrite(TypedDict, total=False):
     name: str | None
     # In E.164 format.
@@ -1434,7 +1605,7 @@ class EnrollmentPaymentAmount(TypedDict):
 
 class _ErrorRequired(TypedDict):
     # A stable identifier for the error. Branch on this, never on `message`.
-    code: Literal["auth.missing_key", "auth.invalid_key", "auth.revoked_key", "auth.expired_key", "auth.invalid_token", "auth.insufficient_scope", "location.required", "location.not_found", "location.forbidden", "product.not_found", "product.cannot_delete", "product.stock_not_counted", "product.stock_out_of_range", "product_option.rejected", "advanced_catalog.required", "discount_code.rejected", "order.undo_expired", "order.cannot_reschedule", "order.cannot_delay", "order.not_found", "booking.rejected", "booking.cannot_cancel", "booking.cannot_reschedule", "booking.attendance_rejected", "professional.not_found", "block.not_found", "block.rejected", "hours_change.not_found", "hours_change.rejected", "bookings.not_enabled", "service.not_found", "class.not_found", "enrollment.not_found", "gift_card.not_found", "gift_card.rejected", "membership.not_found", "enrollment.rejected", "enrollment.cannot_cancel", "classes.not_enabled", "membership.rejected", "membership.cannot_cancel", "work_orders.not_enabled", "work_order.not_found", "work_order.rejected", "work_order.stale", "work_order.payment_rejected", "work_order_item.not_found", "work_order_stage.not_found", "asset.not_found", "asset.rejected", "memberships.not_enabled", "membership.cannot_pause", "membership.cannot_resume", "membership.cannot_renew", "membership.schedule_rejected", "membership.benefit_rejected", "class.cannot_cancel", "enrollment.cannot_move", "enrollment.attendance_rejected", "access.not_enabled", "access_check.not_found", "check_in.rejected", "booking.not_found", "order.cannot_move", "order.changed", "order.rejected", "order.cannot_change", "order.payment_rejected", "payments.not_enabled", "api_key.owner_missing", "webhook.invalid_url", "webhook_endpoint.not_found", "webhook_endpoint.limit_reached", "webhook_endpoint.disabled", "webhook_delivery.not_found", "webhook_delivery.already_delivered", "webhook_delivery.in_progress", "quote.not_found", "payment.not_found", "payment.rejected", "booking.payment_rejected", "enrollment.payment_rejected", "live_charge.not_found", "live_charge.rejected", "refund.not_found", "refund.rejected", "dispute.not_found", "membership.coupon_rejected", "invoice.not_found", "customer.not_found", "customer.phone_taken", "customer.document_taken", "customer.identity_conflict", "conversation.not_found", "conversations.not_available", "conversation.window_closed", "conversation.held_by_other", "conversation.send_failed", "conversation.rejected", "commerce.not_enabled", "counter.not_enabled", "cash_shift.not_found", "option_answer.not_found", "request.invalid", "request.invalid_json", "request.unsupported_media_type", "request.too_large", "request.invalid_cursor", "request.not_found", "request.method_not_allowed", "idempotency.invalid_key", "idempotency.key_reused", "idempotency.in_progress", "rate_limit.exceeded", "server.error"]
+    code: Literal["auth.missing_key", "auth.invalid_key", "auth.revoked_key", "auth.expired_key", "auth.invalid_token", "auth.insufficient_scope", "location.required", "location.not_found", "location.forbidden", "product.not_found", "product.cannot_delete", "product.stock_not_counted", "product.stock_out_of_range", "product_option.rejected", "advanced_catalog.required", "discount_code.rejected", "order.undo_expired", "order.cannot_reschedule", "order.cannot_delay", "order.not_found", "booking.rejected", "booking.cannot_cancel", "booking.cannot_reschedule", "booking.attendance_rejected", "professional.not_found", "block.not_found", "block.rejected", "hours_change.not_found", "hours_change.rejected", "bookings.not_enabled", "service.not_found", "class.not_found", "enrollment.not_found", "gift_card.not_found", "gift_card.rejected", "membership.not_found", "enrollment.rejected", "enrollment.cannot_cancel", "classes.not_enabled", "membership.rejected", "membership.cannot_cancel", "work_orders.not_enabled", "work_order.not_found", "work_order.rejected", "work_order.stale", "work_order.payment_rejected", "work_order_item.not_found", "work_order_stage.not_found", "asset.not_found", "asset.rejected", "memberships.not_enabled", "membership.cannot_pause", "membership.cannot_resume", "membership.cannot_renew", "membership.schedule_rejected", "membership.benefit_rejected", "class.cannot_cancel", "enrollment.cannot_move", "enrollment.attendance_rejected", "records.not_enabled", "record_type.not_found", "record_request.not_found", "record_request.rejected", "access.not_enabled", "access_check.not_found", "check_in.rejected", "booking.not_found", "order.cannot_move", "order.changed", "order.rejected", "order.cannot_change", "order.payment_rejected", "payments.not_enabled", "api_key.owner_missing", "webhook.invalid_url", "webhook_endpoint.not_found", "webhook_endpoint.limit_reached", "webhook_endpoint.disabled", "webhook_delivery.not_found", "webhook_delivery.already_delivered", "webhook_delivery.in_progress", "quote.not_found", "payment.not_found", "payment.rejected", "booking.payment_rejected", "enrollment.payment_rejected", "live_charge.not_found", "live_charge.rejected", "refund.not_found", "refund.rejected", "dispute.not_found", "membership.coupon_rejected", "invoice.not_found", "customer.not_found", "customer.phone_taken", "customer.document_taken", "customer.identity_conflict", "conversation.not_found", "conversations.not_available", "conversation.window_closed", "conversation.held_by_other", "conversation.send_failed", "conversation.rejected", "commerce.not_enabled", "counter.not_enabled", "cash_shift.not_found", "option_answer.not_found", "request.invalid", "request.invalid_json", "request.unsupported_media_type", "request.too_large", "request.invalid_cursor", "request.not_found", "request.method_not_allowed", "idempotency.invalid_key", "idempotency.key_reused", "idempotency.in_progress", "rate_limit.exceeded", "server.error"]
     # What went wrong and how to fix it, for a developer.
     message: str
     # Send this to support to have the request traced.
@@ -1459,11 +1630,11 @@ class Event(TypedDict):
 
     id: str
     object: Literal["event"]
-    type: Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]
+    type: Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]
     # A moment in UTC, in ISO 8601.
     created_at: str
-    # What the event is about as it is now, told apart by its `object`: an order, a location's order settings, a product, a booking, a service, a professional, a block, a class session, an enrollment, a membership, a check-in, a customer, a conversation, a message, a survey response, a payment, an invoice, a work order or an asset (a credit note is an invoice with `kind: credit_note`). Null when it no longer exists, except a removed block, which is sent as it was, and a deleted product, which is sent as its `id` with `deleted: true`.
-    data: Order | OrderSettings | Product | ProductDeleted | Booking | Service | Professional | Block | ClassSession | Enrollment | Membership | CheckIn | Customer | Conversation | Message | SurveyResponse | Payment | Invoice | WorkOrder | Asset | None
+    # What the event is about as it is now, told apart by its `object`: an order, a location's order settings, a product, a booking, a service, a professional, a block, a class session, an enrollment, a membership, a check-in, a customer, a customer record, a conversation, a message, a survey response, a payment, an invoice, a work order or an asset (a credit note is an invoice with `kind: credit_note`). Null when it no longer exists, except a removed block, which is sent as it was, and a deleted product, which is sent as its `id` with `deleted: true`.
+    data: Order | OrderSettings | Product | ProductDeleted | Booking | Service | Professional | Block | ClassSession | Enrollment | Membership | CheckIn | Customer | CustomerRecord | Conversation | Message | SurveyResponse | Payment | Invoice | WorkOrder | Asset | None
 
 
 class EventList(TypedDict):
@@ -1725,7 +1896,7 @@ class Location(TypedDict):
     # How long a customer has to pay ahead for a booking, a class or an order before what was held for them is freed. Null when the location does not collect payments.
     payment_window_minutes: int | None
     # What the location has switched on that the owner's plan includes. An endpoint of a module that is off here answers with its `*.not_enabled` error.
-    modules: List[Literal["reservations", "rentals", "classes", "memberships", "access", "commerce", "counter", "work_orders", "payments", "staff", "resources", "analytics", "advanced_catalog", "satisfaction_surveys", "automatic_printing", "electronic_invoicing"]]
+    modules: List[Literal["reservations", "rentals", "classes", "memberships", "access", "commerce", "counter", "work_orders", "records", "payments", "staff", "resources", "analytics", "advanced_catalog", "satisfaction_surveys", "automatic_printing", "electronic_invoicing"]]
     # A moment in UTC, in ISO 8601.
     created_at: str
 
@@ -3204,6 +3375,103 @@ class QuoteList(TypedDict):
     next_cursor: str | None
 
 
+class RecordRequest(TypedDict):
+    """A link a customer fills in a record from."""
+
+    id: str
+    object: Literal["record_request"]
+    location_id: str
+    # Whose it is. Their name and phone are read from `GET /customers/{id}`, with its own scope.
+    customer: RecordRequestCustomer
+    # Who it is about, when it is someone the customer books for, such as their son. Null: the customer themselves.
+    attendee_name: str | None
+    # The record type.
+    type: RecordRequestType
+    booking_id: str | None
+    # `open` waits for the customer; `completed` was answered; `expired` ran past `expires_at`; `canceled` was called off.
+    status: Literal["open", "completed", "expired", "canceled"]
+    # The page where the customer fills in and signs the record. Whoever has it can answer for them: give it to the customer alone. Null once it is not `open`.
+    url: str | None
+    # With `send`: `queued` is on its way on WhatsApp; `not_sent` could not go (the customer has no WhatsApp here or opted out, or the business turned that message off), so give them the `url` yourself. Null when it was not asked to be sent.
+    delivery: Literal["queued", "not_sent"] | None
+    # A moment in UTC, in ISO 8601.
+    expires_at: str
+    # A moment in UTC, in ISO 8601.
+    created_at: str
+
+
+class RecordRequestCustomer(TypedDict):
+    """Whose it is. Their name and phone are read from `GET /customers/{id}`, with its own scope."""
+
+    id: str
+    external_id: str | None
+
+
+class RecordRequestType(TypedDict):
+    """The record type."""
+
+    id: str
+    # What the business calls it. Null when the type is `restricted`.
+    name: str | None
+    # Whether only some of the team may read its records. Its name then stays out of the API.
+    restricted: bool
+
+
+class _RecordRequestCreateRequired(TypedDict):
+    # Who is asked: the customer's `id`, or `ext:` followed by your `external_id`.
+    customer_id: str
+    # Which record, from `GET /record-types`: one whose `customer_fills` is true.
+    record_type_id: str
+
+
+class RecordRequestCreate(_RecordRequestCreateRequired, total=False):
+    # The customer's booking it is for, by its `id` or `ext:` and your `external_id`. The record then shows with that visit. When the booking is for someone else (`attendee_name`), the record asked for is theirs.
+    booking_id: str
+    # Whose record it is, when it is someone the customer books for and there is no booking to say so. Leave it out with `booking_id`.
+    attendee_name: str
+    # Whether Wonkka sends the link to the customer on WhatsApp. Left out or `false`, nothing is sent and `url` is yours to give them.
+    send: bool
+
+
+class RecordType(TypedDict):
+    """A kind of record the business keeps about its customers, with its rules. Its document and fields are not part of the API."""
+
+    id: str
+    object: Literal["record_type"]
+    location_id: str
+    # What the business calls it. Null when the type is `restricted`: the panel shows which one has this `id`.
+    name: str | None
+    # Whether only some of the team may read its records (managers, or who wrote each one). Its name and its records stay out of the API; whether a customer has it does not.
+    restricted: bool
+    # `once`: one in force per customer, such as a medical clearance. `visit`: an entry per visit, which is never asked for and never expires.
+    frequency: Literal["once", "visit"]
+    # Whether the customer fills it in from a link, which is what `POST /record-requests` gives. Otherwise only the team does, in the panel.
+    customer_fills: bool
+    # `never` expires; `months` after its date (`validity_months`); or on the `date` written on each record.
+    expiry: Literal["never", "months", "date"]
+    # How long it is valid, when `expiry` is `months`.
+    validity_months: int | None
+    # Whether the customer is asked for a new one on WhatsApp before it expires.
+    reminds_expiry: bool
+    # What a booking does when the customer has none in force. `ask` sends them the link after booking. `require` refuses what the customer books on their own until it is complete, with the assistant or with `POST /bookings` (`booking.rejected`); the team still can, and so does `override_rules`. An enrollment made with `POST /enrollments` is the team's, and is not stopped.
+    booking_rule: Literal["none", "ask", "require"]
+    # The services `booking_rule` is about. Null: every service, or no rule.
+    booking_service_ids: List[str] | None
+    # `block`: the door does not let in who has none in force (`record_required` in an access check).
+    access_rule: Literal["none", "block"]
+    # A moment in UTC, in ISO 8601.
+    created_at: str
+    # A moment in UTC, in ISO 8601.
+    updated_at: str
+
+
+class RecordTypeList(TypedDict):
+    object: Literal["list"]
+    data: List[RecordType]
+    # Send it as `cursor` to read the next page. Null on the last page.
+    next_cursor: str | None
+
+
 class Refund(TypedDict):
     """Money of a payment that goes back to the customer."""
 
@@ -3542,8 +3810,8 @@ class WebhookEndpoint(TypedDict):
     object: Literal["webhook_endpoint"]
     name: str
     url: str
-    # The event types it hears about. Empty, for an endpoint made in the panel, is every event except `message.received`.
-    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
+    # The event types it hears about. Empty, for an endpoint made in the panel, is every event except `message.received` and `record.completed`.
+    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
     # The location it is held to when a key held to one location made it: it then hears only that location's events and workspace-level ones. Null: every location.
     location_id: str | None
     # `active` receives events; `failing` did not answer the last ones and is still tried; `disabled` receives nothing, switched off by you or after failing for days.
@@ -3562,8 +3830,8 @@ class _WebhookEndpointCreateRequired(TypedDict):
 
 
 class WebhookEndpointCreate(_WebhookEndpointCreateRequired, total=False):
-    # The event types it hears about. The key must be able to read each one: an event needs the read scope of what it is about, and naming one the key cannot read answers `auth.insufficient_scope`. Empty is every event the key may read, written out in the answer's `events`, except `message.received`, which has to be named.
-    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
+    # The event types it hears about. The key must be able to read each one: an event needs the read scope of what it is about, and naming one the key cannot read answers `auth.insufficient_scope`. Empty is every event the key may read, written out in the answer's `events`, except `message.received` and `record.completed`, which have to be named.
+    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
 
 
 class WebhookEndpointCreated(TypedDict):
@@ -3573,8 +3841,8 @@ class WebhookEndpointCreated(TypedDict):
     object: Literal["webhook_endpoint"]
     name: str
     url: str
-    # The event types it hears about. Empty, for an endpoint made in the panel, is every event except `message.received`.
-    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
+    # The event types it hears about. Empty, for an endpoint made in the panel, is every event except `message.received` and `record.completed`.
+    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
     # The location it is held to when a key held to one location made it: it then hears only that location's events and workspace-level ones. Null: every location.
     location_id: str | None
     # `active` receives events; `failing` did not answer the last ones and is still tried; `disabled` receives nothing, switched off by you or after failing for days.
@@ -3603,8 +3871,8 @@ class WebhookEndpointList(TypedDict):
 class WebhookEndpointUpdate(TypedDict, total=False):
     # `false` switches it off; `true` switches it back on with a clean record.
     enabled: bool
-    # The event types it hears about. The key must be able to read each one: an event needs the read scope of what it is about, and naming one the key cannot read answers `auth.insufficient_scope`. Empty is every event the key may read, written out in the answer's `events`, except `message.received`, which has to be named.
-    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
+    # The event types it hears about. The key must be able to read each one: an event needs the read scope of what it is about, and naming one the key cannot read answers `auth.insufficient_scope`. Empty is every event the key may read, written out in the answer's `events`, except `message.received` and `record.completed`, which have to be named.
+    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
 
 
 class WebhookTest(TypedDict):
@@ -3868,6 +4136,10 @@ class CancelGiftCardBody(TypedDict):
     pass
 
 
+class CancelRecordRequestBody(TypedDict):
+    pass
+
+
 class HoldConversationBody(TypedDict):
     pass
 
@@ -4049,6 +4321,31 @@ class _Customers:
         return self._client.request("PUT", "/customers/" + path_id(id) + "/notes", body=body)
 
 
+class _Records:
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    def list_types(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, location_id: Optional[str] = None) -> RecordTypeList:
+        """List record types."""
+        return self._client.request("GET", "/record-types", query={"limit": limit, "cursor": cursor, "location_id": location_id})
+
+    def retrieve_customer_standing(self, id: str, *, location_id: Optional[str] = None, attendee_name: Optional[str] = None) -> CustomerRecordStanding:
+        """Retrieve how a customer stands with their records."""
+        return self._client.request("GET", "/customers/" + path_id(id) + "/record-standing", query={"location_id": location_id, "attendee_name": attendee_name})
+
+    def list_customer(self, id: str, *, limit: Optional[int] = None, cursor: Optional[str] = None, location_id: Optional[str] = None, record_type_id: Optional[str] = None) -> CustomerRecordList:
+        """List a customer's records."""
+        return self._client.request("GET", "/customers/" + path_id(id) + "/records", query={"limit": limit, "cursor": cursor, "location_id": location_id, "record_type_id": record_type_id})
+
+    def create_request(self, body: RecordRequestCreate, *, location_id: Optional[str] = None) -> RecordRequest:
+        """Ask a customer for a record."""
+        return self._client.request("POST", "/record-requests", body=body, query={"location_id": location_id})
+
+    def cancel_request(self, id: str, body: CancelRecordRequestBody) -> RecordRequest:
+        """Cancel a record request."""
+        return self._client.request("POST", "/record-requests/" + path_id(id) + "/cancel", body=body)
+
+
 class _Conversations:
     def __init__(self, client: Client) -> None:
         self._client = client
@@ -4188,6 +4485,14 @@ class _Bookings:
     def create_group(self, body: BookingGroupCreate, *, location_id: Optional[str] = None) -> BookingGroup:
         """Create several bookings."""
         return self._client.request("POST", "/booking-groups", body=body, query={"location_id": location_id})
+
+    def preview_repeat(self, id: str, body: BookingRepeatPreviewCreate) -> BookingRepeatPreview:
+        """Preview repeating a booking."""
+        return self._client.request("POST", "/bookings/" + path_id(id) + "/repeat/preview", body=body)
+
+    def repeat(self, id: str, body: BookingRepeatCreate) -> BookingRepeat:
+        """Repeat a booking."""
+        return self._client.request("POST", "/bookings/" + path_id(id) + "/repeat", body=body)
 
     def reschedule(self, id: str, body: BookingReschedule) -> Booking:
         """Reschedule a booking."""
@@ -4586,7 +4891,7 @@ class _Events:
     def __init__(self, client: Client) -> None:
         self._client = client
 
-    def list(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, type: Optional[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]] = None) -> EventList:
+    def list(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, type: Optional[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]] = None) -> EventList:
         """List events."""
         return self._client.request("GET", "/events", query={"limit": limit, "cursor": cursor, "type": type})
 
@@ -4613,6 +4918,7 @@ class Wonkka:
         self.products = _Products(client)
         self.discounts = _Discounts(client)
         self.customers = _Customers(client)
+        self.records = _Records(client)
         self.conversations = _Conversations(client)
         self.surveys = _Surveys(client)
         self.assistant = _Assistant(client)
