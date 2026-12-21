@@ -2,6 +2,18 @@
 
 Every release of the Wonkka API and its SDKs, which share one version.
 
+## 1.3.0 (2026-12-21)
+
+- Added the field: `GET /products response.data[].alternate_names`.
+- Added the field: `POST /products/batch request.products[].alternate_names`.
+- Added the field: `GET /assistant/knowledge response.handoff_topics`.
+- Added the field: `PUT /assistant/knowledge request.handoff_topics`.
+- Added the field: `GET /services response.data[].alternate_names`.
+- Added the field: `POST /services/batch request.services[].alternate_names`.
+- Added the field: `GET /professionals response.data[].alternate_names`.
+- Added the field: `GET /class-services response.data[].alternate_names`.
+- Added the field: `GET /membership-plans response.data[].alternate_names`.
+
 ## 1.2.1 (2026-12-18)
 
 No changes to the API. The SDKs were fixed or improved.

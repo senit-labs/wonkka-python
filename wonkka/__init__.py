@@ -241,6 +241,8 @@ class AssistantKnowledge(TypedDict):
     product_choice: str
     # The questions customers ask most, each answered.
     faqs: List[AssistantKnowledgeFaqsItem]
+    # Topics the assistant always passes to a person instead of answering, from a closed list. `discount_request`: the customer asks for a discount or a better price. `refund_or_return`: a refund, a return or an exchange. `payment_problem`: a payment that failed, was charged twice or did not arrive. `large_order`: buying wholesale or a large quantity. `custom_quote`: a quote for an event, a group or something not in the catalog. `health_question`: a health or medical question, or whether a treatment suits them. `job_or_supplier`: working at the business, selling to it or offering a partnership.
+    handoff_topics: List[Literal["discount_request", "refund_or_return", "payment_problem", "large_order", "custom_quote", "health_question", "job_or_supplier"]]
 
 
 class AssistantKnowledgeFaqsItem(TypedDict):
@@ -268,6 +270,8 @@ class AssistantKnowledgeWrite(TypedDict, total=False):
     product_choice: str
     # The whole list of frequent questions: it replaces the one there was.
     faqs: List[AssistantKnowledgeWriteFaqsItem]
+    # Topics the assistant always passes to a person instead of answering, from a closed list. `discount_request`: the customer asks for a discount or a better price. `refund_or_return`: a refund, a return or an exchange. `payment_problem`: a payment that failed, was charged twice or did not arrive. `large_order`: buying wholesale or a large quantity. `custom_quote`: a quote for an event, a group or something not in the catalog. `health_question`: a health or medical question, or whether a treatment suits them. `job_or_supplier`: working at the business, selling to it or offering a partnership. The list replaces the one there was; send it empty to pass none.
+    handoff_topics: List[Literal["discount_request", "refund_or_return", "payment_problem", "large_order", "custom_quote", "health_question", "job_or_supplier"]]
 
 
 class AssistantKnowledgeWriteFaqsItem(TypedDict):
@@ -878,6 +882,8 @@ class ClassService(TypedDict):
     object: Literal["class_service"]
     location_id: str
     name: str
+    # Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each.
+    alternate_names: List[str]
     description: str | None
     duration_minutes: int | None
     # How many people a session takes, unless one says otherwise.
@@ -1605,7 +1611,7 @@ class EnrollmentPaymentAmount(TypedDict):
 
 class _ErrorRequired(TypedDict):
     # A stable identifier for the error. Branch on this, never on `message`.
-    code: Literal["auth.missing_key", "auth.invalid_key", "auth.revoked_key", "auth.expired_key", "auth.invalid_token", "auth.insufficient_scope", "location.required", "location.not_found", "location.forbidden", "product.not_found", "product.cannot_delete", "product.stock_not_counted", "product.stock_out_of_range", "product_option.rejected", "advanced_catalog.required", "discount_code.rejected", "order.undo_expired", "order.cannot_reschedule", "order.cannot_delay", "order.not_found", "booking.rejected", "booking.cannot_cancel", "booking.cannot_reschedule", "booking.attendance_rejected", "professional.not_found", "block.not_found", "block.rejected", "hours_change.not_found", "hours_change.rejected", "bookings.not_enabled", "service.not_found", "class.not_found", "enrollment.not_found", "gift_card.not_found", "gift_card.rejected", "membership.not_found", "enrollment.rejected", "enrollment.cannot_cancel", "classes.not_enabled", "membership.rejected", "membership.cannot_cancel", "work_orders.not_enabled", "work_order.not_found", "work_order.rejected", "work_order.stale", "work_order.payment_rejected", "work_order_item.not_found", "work_order_stage.not_found", "asset.not_found", "asset.rejected", "memberships.not_enabled", "membership.cannot_pause", "membership.cannot_resume", "membership.cannot_renew", "membership.schedule_rejected", "membership.benefit_rejected", "class.cannot_cancel", "enrollment.cannot_move", "enrollment.attendance_rejected", "records.not_enabled", "record_type.not_found", "record_request.not_found", "record_request.rejected", "access.not_enabled", "access_check.not_found", "check_in.rejected", "booking.not_found", "order.cannot_move", "order.changed", "order.rejected", "order.cannot_change", "order.payment_rejected", "payments.not_enabled", "api_key.owner_missing", "webhook.invalid_url", "webhook_endpoint.not_found", "webhook_endpoint.limit_reached", "webhook_endpoint.disabled", "webhook_delivery.not_found", "webhook_delivery.already_delivered", "webhook_delivery.in_progress", "quote.not_found", "payment.not_found", "payment.rejected", "booking.payment_rejected", "enrollment.payment_rejected", "live_charge.not_found", "live_charge.rejected", "refund.not_found", "refund.rejected", "dispute.not_found", "membership.coupon_rejected", "invoice.not_found", "customer.not_found", "customer.phone_taken", "customer.document_taken", "customer.identity_conflict", "conversation.not_found", "conversations.not_available", "conversation.window_closed", "conversation.held_by_other", "conversation.send_failed", "conversation.rejected", "commerce.not_enabled", "counter.not_enabled", "cash_shift.not_found", "option_answer.not_found", "request.invalid", "request.invalid_json", "request.unsupported_media_type", "request.too_large", "request.invalid_cursor", "request.not_found", "request.method_not_allowed", "idempotency.invalid_key", "idempotency.key_reused", "idempotency.in_progress", "rate_limit.exceeded", "server.error"]
+    code: Literal["auth.missing_key", "auth.invalid_key", "auth.revoked_key", "auth.expired_key", "auth.invalid_token", "auth.insufficient_scope", "location.required", "location.not_found", "location.forbidden", "product.not_found", "product.cannot_delete", "product.stock_not_counted", "product.stock_out_of_range", "product_option.rejected", "advanced_catalog.required", "discount_code.rejected", "order.undo_expired", "order.cannot_reschedule", "order.cannot_delay", "order.not_found", "booking.rejected", "booking.cannot_cancel", "booking.cannot_reschedule", "booking.attendance_rejected", "professional.not_found", "block.not_found", "block.rejected", "assistant_knowledge.rejected", "hours_change.not_found", "hours_change.rejected", "bookings.not_enabled", "service.not_found", "class.not_found", "enrollment.not_found", "gift_card.not_found", "gift_card.rejected", "membership.not_found", "enrollment.rejected", "enrollment.cannot_cancel", "classes.not_enabled", "membership.rejected", "membership.cannot_cancel", "work_orders.not_enabled", "work_order.not_found", "work_order.rejected", "work_order.stale", "work_order.payment_rejected", "work_order_item.not_found", "work_order_stage.not_found", "asset.not_found", "asset.rejected", "memberships.not_enabled", "membership.cannot_pause", "membership.cannot_resume", "membership.cannot_renew", "membership.schedule_rejected", "membership.benefit_rejected", "class.cannot_cancel", "enrollment.cannot_move", "enrollment.attendance_rejected", "records.not_enabled", "record_type.not_found", "record_request.not_found", "record_request.rejected", "access.not_enabled", "access_check.not_found", "check_in.rejected", "booking.not_found", "order.cannot_move", "order.changed", "order.rejected", "order.cannot_change", "order.payment_rejected", "payments.not_enabled", "api_key.owner_missing", "webhook.invalid_url", "webhook_endpoint.not_found", "webhook_endpoint.limit_reached", "webhook_endpoint.disabled", "webhook_delivery.not_found", "webhook_delivery.already_delivered", "webhook_delivery.in_progress", "quote.not_found", "payment.not_found", "payment.rejected", "booking.payment_rejected", "enrollment.payment_rejected", "live_charge.not_found", "live_charge.rejected", "refund.not_found", "refund.rejected", "dispute.not_found", "membership.coupon_rejected", "invoice.not_found", "customer.not_found", "customer.phone_taken", "customer.document_taken", "customer.identity_conflict", "conversation.not_found", "conversations.not_available", "conversation.window_closed", "conversation.held_by_other", "conversation.send_failed", "conversation.rejected", "commerce.not_enabled", "counter.not_enabled", "cash_shift.not_found", "option_answer.not_found", "request.invalid", "request.invalid_json", "request.unsupported_media_type", "request.too_large", "request.invalid_cursor", "request.not_found", "request.method_not_allowed", "idempotency.invalid_key", "idempotency.key_reused", "idempotency.in_progress", "rate_limit.exceeded", "server.error"]
     # What went wrong and how to fix it, for a developer.
     message: str
     # Send this to support to have the request traced.
@@ -2017,6 +2023,8 @@ class MembershipPlan(TypedDict):
     object: Literal["membership_plan"]
     location_id: str
     name: str
+    # Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each.
+    alternate_names: List[str]
     description: str | None
     price: Money
     # How often the plan is paid: every `count` `unit`s.
@@ -2988,6 +2996,8 @@ class Product(TypedDict):
     # Your own code for the product (its SKU). Unique in the location. Use it to address the product as `ext:<external_id>`.
     external_id: str | None
     name: str
+    # Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each.
+    alternate_names: List[str]
     description: str | None
     # A public link to the product's photo, as customers get it on WhatsApp. It changes when the photo does. Null when it has none.
     image_url: str | None
@@ -3207,6 +3217,8 @@ class _ProductWriteRequired(TypedDict):
 class ProductWrite(_ProductWriteRequired, total=False):
     # Required to create a product.
     name: str
+    # Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each. The list replaces the one stored, without repeats or the name itself; send it empty to clear them. Left out, they stay as they are.
+    alternate_names: List[str]
     # The list price, in the minor unit. Required to create a product.
     price: ProductWritePrice
     # Created when the location has no category by that name.
@@ -3265,6 +3277,8 @@ class Professional(TypedDict):
     object: Literal["professional"]
     location_id: str
     name: str
+    # Other names customers call this person by; the WhatsApp assistant understands them and its search finds the person by any of them. Up to 8, 40 characters each.
+    alternate_names: List[str]
     # Their photo, when they have one.
     avatar_url: str | None
     # `active` takes bookings; `inactive` is on leave and takes none for now; `archived` no longer works there.
@@ -3527,6 +3541,8 @@ class Service(TypedDict):
     # An appointment with the business, or something it rents out by the hour.
     kind: Literal["appointment", "rental"]
     name: str
+    # Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each.
+    alternate_names: List[str]
     # Whether customers can book it now: false once it is switched off or left without a price. Lists return only bookable services; an event's data may carry one that is not.
     bookable: bool
     description: str | None
@@ -3635,6 +3651,8 @@ class ServiceWrite(_ServiceWriteRequired, total=False):
     kind: Literal["appointment", "rental"]
     # Required to create a service.
     name: str
+    # Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each. The list replaces the one stored, without repeats or the name itself; send it empty to clear them. Left out, they stay as they are.
+    alternate_names: List[str]
     description: str
     # How long a booking of it lasts. Required to create a service.
     duration_minutes: int
