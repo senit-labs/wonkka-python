@@ -2,6 +2,10 @@
 
 Every release of the Wonkka API and its SDKs, which share one version.
 
+## 1.5.1 (2026-12-23)
+
+No changes to the API. The SDKs were fixed or improved.
+
 ## 1.5.0 (2026-12-23)
 
 - Added the field: `POST /bookings request.stay_unit`.
