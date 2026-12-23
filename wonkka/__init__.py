@@ -291,6 +291,8 @@ class Availability(TypedDict):
     # The location's time zone, which `date` is read in.
     timezone: str
     slots: List[AvailabilitySlotsItem]
+    # For a rental by dates (the service's `rental_terms`), the dates it can start on; its `slots` are empty. Lengths go up to 30 unless its minimum or the `stay_units` asked for is longer. Null for a service booked by the hour.
+    rental_starts: List[AvailabilityRentalStartsItem] | None
 
 
 class AvailabilitySlotsItem(TypedDict):
@@ -302,6 +304,23 @@ class AvailabilitySlotsItem(TypedDict):
     professional_ids: List[str]
     # The units free at that time, for a service booked by unit; empty otherwise.
     resource_ids: List[str]
+
+
+class AvailabilityRentalStartsItem(TypedDict):
+    # The date it can start on, in the location's time zone.
+    date: str
+    # When it is handed over that day: what `POST /bookings` takes as `starts_at`.
+    starts_at: str
+    # Each length it can be rented for from that date, with its list price for all of it. It may skip one: one night can be taken or end on a closed day while two are fine.
+    lengths: List[AvailabilityRentalStartsItemLengthsItem]
+
+
+class AvailabilityRentalStartsItemLengthsItem(TypedDict):
+    # How many periods: what `POST /bookings` takes as `stay_units`.
+    stay_units: int
+    # A moment in UTC, in ISO 8601.
+    ends_at: str
+    price: Money
 
 
 class Block(TypedDict):
@@ -390,6 +409,10 @@ class Booking(TypedDict):
     starts_at: str
     # A moment in UTC, in ISO 8601.
     ends_at: str
+    # What a rental by dates was booked in; null for any other booking.
+    stay_unit: Literal["day", "night", "week", "half_month", "month"] | None
+    # How many periods it was booked for; null for any other booking.
+    stay_units: int | None
     customer: BookingCustomer | None
     # Who comes, when it is not the customer who booked.
     attendee_name: str | None
@@ -457,7 +480,7 @@ class _BookingCreateRequired(TypedDict):
     # Who books: the customer's `id`, or `ext:` followed by your `external_id`. Create the customer first with `PUT /customers/{id}`.
     customer_id: str
     service_id: str
-    # When it starts, in ISO 8601.
+    # When it starts, in ISO 8601. For a rental by dates, any time of the date it starts on, in the location's time zone: its hours are the rental's own.
     starts_at: str
 
 
@@ -466,8 +489,10 @@ class BookingCreate(_BookingCreateRequired, total=False):
     external_id: str
     # Who comes, when it is not the customer who books, such as their son. The team sees the name on the booking, and the records the business asks for are that person's. The confirmation and the payment stay the customer's.
     attendee_name: str
-    # When it ends. Left out, the service's own duration decides.
+    # When it ends. Left out, the service's own duration decides. Not read when `stay_units` is sent.
     ends_at: str
+    # How many periods, for a rental sold that way (the service's `rental_terms`). Left out, they are counted from `starts_at` to `ends_at` and, without an end, it is the fewest the rental takes. Sent for anything else, the booking is refused.
+    stay_units: int
     # Who attends it. Required when the service needs a professional.
     professional_id: str
     # The unit it takes, for a service booked by unit. Left out, the first free one is given.
@@ -608,7 +633,7 @@ class BookingRepeatPreviewCreate(TypedDict, total=False):
 
 
 class _BookingRescheduleRequired(TypedDict):
-    # When it starts now, in ISO 8601. The booking keeps its length.
+    # When it starts now, in ISO 8601. The booking keeps its length. A rental by dates moves to that date, in the location's time zone, and keeps its hours too.
     starts_at: str
 
 
@@ -1611,7 +1636,7 @@ class EnrollmentPaymentAmount(TypedDict):
 
 class _ErrorRequired(TypedDict):
     # A stable identifier for the error. Branch on this, never on `message`.
-    code: Literal["auth.missing_key", "auth.invalid_key", "auth.revoked_key", "auth.expired_key", "auth.invalid_token", "auth.insufficient_scope", "location.required", "location.not_found", "location.forbidden", "product.not_found", "product.cannot_delete", "product.stock_not_counted", "product.stock_out_of_range", "product_option.rejected", "advanced_catalog.required", "discount_code.rejected", "order.undo_expired", "order.cannot_reschedule", "order.cannot_delay", "order.not_found", "booking.rejected", "booking.cannot_cancel", "booking.cannot_reschedule", "booking.attendance_rejected", "professional.not_found", "block.not_found", "block.rejected", "assistant_knowledge.rejected", "hours_change.not_found", "hours_change.rejected", "bookings.not_enabled", "service.not_found", "class.not_found", "enrollment.not_found", "gift_card.not_found", "gift_card.rejected", "membership.not_found", "enrollment.rejected", "enrollment.cannot_cancel", "classes.not_enabled", "membership.rejected", "membership.cannot_cancel", "work_orders.not_enabled", "work_order.not_found", "work_order.rejected", "work_order.stale", "work_order.payment_rejected", "work_order_item.not_found", "work_order_stage.not_found", "asset.not_found", "asset.rejected", "memberships.not_enabled", "membership.cannot_pause", "membership.cannot_resume", "membership.cannot_renew", "membership.schedule_rejected", "membership.benefit_rejected", "class.cannot_cancel", "enrollment.cannot_move", "enrollment.attendance_rejected", "records.not_enabled", "record_type.not_found", "record_request.not_found", "record_request.rejected", "access.not_enabled", "access_check.not_found", "check_in.rejected", "booking.not_found", "order.cannot_move", "order.changed", "order.rejected", "order.cannot_change", "order.payment_rejected", "payments.not_enabled", "api_key.owner_missing", "webhook.invalid_url", "webhook_endpoint.not_found", "webhook_endpoint.limit_reached", "webhook_endpoint.disabled", "webhook_delivery.not_found", "webhook_delivery.already_delivered", "webhook_delivery.in_progress", "quote.not_found", "payment.not_found", "payment.rejected", "booking.payment_rejected", "enrollment.payment_rejected", "live_charge.not_found", "live_charge.rejected", "refund.not_found", "refund.rejected", "dispute.not_found", "membership.coupon_rejected", "invoice.not_found", "customer.not_found", "customer.phone_taken", "customer.document_taken", "customer.identity_conflict", "conversation.not_found", "conversations.not_available", "conversation.window_closed", "conversation.held_by_other", "conversation.send_failed", "conversation.rejected", "commerce.not_enabled", "counter.not_enabled", "cash_shift.not_found", "option_answer.not_found", "request.invalid", "request.invalid_json", "request.unsupported_media_type", "request.too_large", "request.invalid_cursor", "request.not_found", "request.method_not_allowed", "idempotency.invalid_key", "idempotency.key_reused", "idempotency.in_progress", "rate_limit.exceeded", "server.error"]
+    code: Literal["auth.missing_key", "auth.invalid_key", "auth.revoked_key", "auth.expired_key", "auth.invalid_token", "auth.insufficient_scope", "location.required", "location.not_found", "location.forbidden", "product.not_found", "product.cannot_delete", "product.stock_not_counted", "product.stock_out_of_range", "product_option.rejected", "advanced_catalog.required", "discount_code.rejected", "order.undo_expired", "order.cannot_reschedule", "order.cannot_delay", "order.not_found", "booking.rejected", "booking.cannot_cancel", "booking.cannot_reschedule", "booking.cannot_extend", "booking.attendance_rejected", "professional.not_found", "block.not_found", "block.rejected", "assistant_knowledge.rejected", "hours_change.not_found", "hours_change.rejected", "bookings.not_enabled", "service.not_found", "class.not_found", "enrollment.not_found", "gift_card.not_found", "gift_card.rejected", "membership.not_found", "enrollment.rejected", "enrollment.cannot_cancel", "classes.not_enabled", "membership.rejected", "membership.cannot_cancel", "work_orders.not_enabled", "work_order.not_found", "work_order.rejected", "work_order.stale", "work_order.payment_rejected", "work_order_item.not_found", "work_order_stage.not_found", "asset.not_found", "asset.rejected", "memberships.not_enabled", "membership.cannot_pause", "membership.cannot_resume", "membership.cannot_renew", "membership.schedule_rejected", "membership.benefit_rejected", "class.cannot_cancel", "enrollment.cannot_move", "enrollment.attendance_rejected", "records.not_enabled", "record_type.not_found", "record_request.not_found", "record_request.rejected", "access.not_enabled", "access_check.not_found", "check_in.rejected", "booking.not_found", "order.cannot_move", "order.changed", "order.rejected", "order.cannot_change", "order.payment_rejected", "payments.not_enabled", "api_key.owner_missing", "webhook.invalid_url", "webhook_endpoint.not_found", "webhook_endpoint.limit_reached", "webhook_endpoint.disabled", "webhook_delivery.not_found", "webhook_delivery.already_delivered", "webhook_delivery.in_progress", "quote.not_found", "payment.not_found", "payment.rejected", "booking.payment_rejected", "enrollment.payment_rejected", "live_charge.not_found", "live_charge.rejected", "refund.not_found", "refund.rejected", "dispute.not_found", "membership.coupon_rejected", "invoice.not_found", "customer.not_found", "customer.phone_taken", "customer.document_taken", "customer.identity_conflict", "conversation.not_found", "conversations.not_available", "conversation.window_closed", "conversation.held_by_other", "conversation.send_failed", "conversation.rejected", "commerce.not_enabled", "counter.not_enabled", "cash_shift.not_found", "option_answer.not_found", "request.invalid", "request.invalid_json", "request.unsupported_media_type", "request.too_large", "request.invalid_cursor", "request.not_found", "request.method_not_allowed", "idempotency.invalid_key", "idempotency.key_reused", "idempotency.in_progress", "rate_limit.exceeded", "server.error"]
     # What went wrong and how to fix it, for a developer.
     message: str
     # Send this to support to have the request traced.
@@ -3530,6 +3555,70 @@ class RefundList(TypedDict):
     next_cursor: str | None
 
 
+class RentalExtend(TypedDict, total=False):
+    # How many periods to add, for a rental sold that way. Send this or `ends_at`.
+    added_units: int
+    # When it ends now, in ISO 8601: one of the ends `GET /bookings/{id}/extension` lists. The end the booking already has changes nothing, so sending this again is safe.
+    ends_at: str
+    # Whether the customer is told on WhatsApp. Left out, they are.
+    notify_customer: bool
+
+
+class RentalExtension(TypedDict):
+    """Until when a rental can be kept, and what that costs."""
+
+    object: Literal["rental_extension"]
+    booking_id: str
+    # When the rental ends now.
+    ends_at: str
+    # Every end it can be kept until, soonest first; empty when its unit is taken right after.
+    options: List[RentalExtensionOptionsItem]
+
+
+class RentalExtensionOptionsItem(TypedDict):
+    # When it would end: what `POST /bookings/{id}/extend` takes as `ends_at`.
+    ends_at: str
+    # How many periods that adds; null for a rental by the hour.
+    added_units: int | None
+    # What that adds to the booking's total.
+    price: Money
+
+
+class RentalTerms(TypedDict):
+    """How a rental sold by dates works."""
+
+    # What one period is, and what the price is for: a `day` (a bike, a car), a `night` (a cabin), a `week`, a `half_month` of 15 days or a `month`, from a date to the same one of the next month (a parking space).
+    unit: Literal["day", "night", "week", "half_month", "month"]
+    # When it is handed over on its first day, as `HH:MM` in the location's time zone.
+    start_time: str
+    # When it comes back, as `HH:MM`. No later than `start_time`, it ends on the date its last period is complete: one night, the next day; one month from the 5th, the 5th. Later than `start_time`, on the date before: one day comes back the same day. By the night it is never later.
+    end_time: str
+    # The fewest periods it is rented for.
+    min_units: int
+    # The most periods it is rented for; null: no limit of its own, up to 90 days or nights, 52 weeks, 24 half months or 12 months.
+    max_units: int | None
+    # Whether it only starts and ends while the location is open.
+    within_hours: bool
+
+
+class _RentalTermsWriteRequired(TypedDict):
+    # What one period is, and what the price is for: a `day` (a bike, a car), a `night` (a cabin), a `week`, a `half_month` of 15 days or a `month`, from a date to the same one of the next month (a parking space).
+    unit: Literal["day", "night", "week", "half_month", "month"]
+    # When it is handed over on its first day, as `HH:MM` in the location's time zone.
+    start_time: str
+    # When it comes back, as `HH:MM`. No later than `start_time`, it ends on the date its last period is complete: one night, the next day; one month from the 5th, the 5th. Later than `start_time`, on the date before: one day comes back the same day. By the night it is never later.
+    end_time: str
+
+
+class RentalTermsWrite(_RentalTermsWriteRequired, total=False):
+    # The fewest periods it is rented for. Left out, 1.
+    min_units: int
+    # The most periods it is rented for. Left out or null, no limit of its own: up to 90 days or nights, 52 weeks, 24 half months or 12 months.
+    max_units: int | None
+    # Whether it only starts and ends while the location is open. `false` for a place that takes guests on a day its desk is closed. Left out, `true`.
+    within_hours: bool
+
+
 class Service(TypedDict):
     """Something customers book a time for."""
 
@@ -3538,7 +3627,7 @@ class Service(TypedDict):
     location_id: str
     # Your own code for the service, when it has one. Unique in the location. Use it to address the service as `ext:<external_id>`.
     external_id: str | None
-    # An appointment with the business, or something it rents out by the hour.
+    # An appointment with the business, or something it rents out.
     kind: Literal["appointment", "rental"]
     name: str
     # Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each.
@@ -3549,8 +3638,11 @@ class Service(TypedDict):
     # The service's photo, when it has one.
     image_url: str | None
     category: ServiceCategory | None
-    # How long a booking of it lasts.
+    # How long a booking of it lasts. 1440 for a rental by dates: `rental_terms` says how it is sold.
     duration_minutes: int | None
+    # Set when it is rented by dates: it is booked by dates (`rental_starts` of its availability, `stay_units` of a booking) and not by the hour. Null for an appointment or a rental by the hour.
+    rental_terms: RentalTerms | None
+    # What it costs. With `rental_terms`, what one period costs.
     price: Money | None
     # The next list price the business scheduled, which a booking for that day or later already pays. Null when none is scheduled.
     scheduled_price: ServiceScheduledPrice | None
@@ -3635,7 +3727,7 @@ class ServiceSyncResult(TypedDict):
     # The service's id in Wonkka; null when it was skipped.
     id: str | None
     status: Literal["created", "updated", "skipped"]
-    # Why it was skipped. `name_duration_and_price_required`: the code is new and a service cannot be created without the three. `kind_cannot_change`: the `kind` sent is not the service's own. `external_id_taken`: something else of the location's catalog (a product, a class or a plan) already has that code. `rejected`: the business's own rules refused it; `detail` says why.
+    # Why it was skipped. `name_duration_and_price_required`: the code is new and a service cannot be created without the three (a rental by dates needs no duration). `kind_cannot_change`: the `kind` sent is not the service's own. `external_id_taken`: something else of the location's catalog (a product, a class or a plan) already has that code. `rejected`: the business's own rules refused it; `detail` says why.
     reason: Literal["name_duration_and_price_required", "kind_cannot_change", "external_id_taken", "rejected"] | None
     # With `rejected`, why, in the workspace's language and as the panel says it. With `created` or `updated`, set only when the service was saved but could not be withdrawn or brought back: why `active` was left as it was. Null otherwise.
     detail: str | None
@@ -3647,17 +3739,19 @@ class _ServiceWriteRequired(TypedDict):
 
 
 class ServiceWrite(_ServiceWriteRequired, total=False):
-    # What a new service is: an appointment (the default) or something rented by the hour. A service never changes kind.
+    # What a new service is: an appointment (the default) or something rented out, which one sent with `rental_terms` always is. A service never changes kind.
     kind: Literal["appointment", "rental"]
     # Required to create a service.
     name: str
     # Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each. The list replaces the one stored, without repeats or the name itself; send it empty to clear them. Left out, they stay as they are.
     alternate_names: List[str]
     description: str
-    # How long a booking of it lasts. Required to create a service.
+    # How long a booking of it lasts. Required to create a service. A rental by dates (`rental_terms`) does not need it.
     duration_minutes: int
-    # The list price, in the minor unit. Required to create a service.
+    # The list price, in the minor unit. Required to create a service. With `rental_terms`, it is the price of one period.
     price: ServiceWritePrice
+    # Set to rent it by dates instead of by the hour: a cabin, a car. The object replaces the terms the rental had. `null` goes back to renting it by the hour and needs `duration_minutes`. Left out, nothing changes. Bookings already made stay as they are.
+    rental_terms: RentalTermsWrite | None
     # `false` withdraws the service: it can no longer be booked, and its history stays. `true` brings it back.
     active: bool
     # Whether a booking must say who attends it. The location needs at least one professional for it.
@@ -3667,7 +3761,7 @@ class ServiceWrite(_ServiceWriteRequired, total=False):
 
 
 class ServiceWritePrice(TypedDict):
-    """The list price, in the minor unit. Required to create a service."""
+    """The list price, in the minor unit. Required to create a service. With `rental_terms`, it is the price of one period."""
 
     amount: int
     # Must be the workspace's currency.
@@ -4516,6 +4610,14 @@ class _Bookings:
         """Reschedule a booking."""
         return self._client.request("POST", "/bookings/" + path_id(id) + "/reschedule", body=body)
 
+    def retrieve_rental_extension(self, id: str) -> RentalExtension:
+        """Retrieve how long a rental can be kept."""
+        return self._client.request("GET", "/bookings/" + path_id(id) + "/extension")
+
+    def extend_rental(self, id: str, body: RentalExtend) -> Booking:
+        """Extend a rental."""
+        return self._client.request("POST", "/bookings/" + path_id(id) + "/extend", body=body)
+
     def mark_attendance(self, id: str, body: BookingAttendance) -> Booking:
         """Mark a booking's attendance."""
         return self._client.request("POST", "/bookings/" + path_id(id) + "/attendance", body=body)
@@ -4560,9 +4662,9 @@ class _Bookings:
         """Sync services."""
         return self._client.request("POST", "/services/batch", body=body, query={"location_id": location_id})
 
-    def retrieve_service_availability(self, id: str, *, date: Optional[str] = None, date_from: Optional[str] = None, date_to: Optional[str] = None, professional_id: Optional[str] = None) -> Availability:
+    def retrieve_service_availability(self, id: str, *, date: Optional[str] = None, date_from: Optional[str] = None, date_to: Optional[str] = None, professional_id: Optional[str] = None, stay_units: Optional[int] = None) -> Availability:
         """Retrieve a service's free times."""
-        return self._client.request("GET", "/services/" + path_id(id) + "/availability", query={"date": date, "date_from": date_from, "date_to": date_to, "professional_id": professional_id})
+        return self._client.request("GET", "/services/" + path_id(id) + "/availability", query={"date": date, "date_from": date_from, "date_to": date_to, "professional_id": professional_id, "stay_units": stay_units})
 
     def list_professionals(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, location_id: Optional[str] = None) -> ProfessionalList:
         """List professionals."""

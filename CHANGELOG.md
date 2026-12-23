@@ -2,6 +2,18 @@
 
 Every release of the Wonkka API and its SDKs, which share one version.
 
+## 1.4.0 (2026-12-23)
+
+- Added the field: `GET /bookings response.data[].stay_unit`.
+- Added the field: `GET /bookings response.data[].stay_units`.
+- Added the field: `POST /bookings request.stay_units`.
+- Added the field: `GET /services response.data[].rental_terms`.
+- Added the field: `POST /services/batch request.services[].rental_terms`.
+- Added the parameter: `GET /services/{id}/availability query stay_units`.
+- Added the field: `GET /services/{id}/availability response.rental_starts`.
+- Added the endpoint (getRentalExtension): `GET /bookings/{id}/extension`.
+- Added the endpoint (extendRental): `POST /bookings/{id}/extend`.
+
 ## 1.3.0 (2026-12-21)
 
 - Added the field: `GET /products response.data[].alternate_names`.
