@@ -291,6 +291,8 @@ class Availability(TypedDict):
     # The location's time zone, which `date` is read in.
     timezone: str
     slots: List[AvailabilitySlotsItem]
+    # For a rental by dates, the period `rental_starts` counts and prices: the one asked for, or the rental's own. What `POST /bookings` takes as `stay_unit`. Null for a service booked by the hour.
+    stay_unit: Literal["day", "night", "week", "half_month", "month"] | None
     # For a rental by dates (the service's `rental_terms`), the dates it can start on; its `slots` are empty. Lengths go up to 30 unless its minimum or the `stay_units` asked for is longer. Null for a service booked by the hour.
     rental_starts: List[AvailabilityRentalStartsItem] | None
 
@@ -489,10 +491,12 @@ class BookingCreate(_BookingCreateRequired, total=False):
     external_id: str
     # Who comes, when it is not the customer who books, such as their son. The team sees the name on the booking, and the records the business asks for are that person's. The confirmation and the payment stay the customer's.
     attendee_name: str
-    # When it ends. Left out, the service's own duration decides. Not read when `stay_units` is sent.
+    # When it ends. Left out, the service's own duration decides. Not read when `stay_units` is sent. For a rental by dates, any time of the date it ends on: without `stay_unit`, the booking takes the cheapest of the periods it is sold by that goes exactly from one date to the other.
     ends_at: str
-    # How many periods, for a rental sold that way (the service's `rental_terms`). Left out, they are counted from `starts_at` to `ends_at` and, without an end, it is the fewest the rental takes. Sent for anything else, the booking is refused.
+    # How many periods of `stay_unit`, for a rental by dates (the service's `rental_terms`). Left out, they are counted from `starts_at` to `ends_at` and, without an end, it is the fewest the rental takes. Sent for anything else, the booking is refused.
     stay_units: int
+    # Which of the periods the rental is sold by: the `unit` of its `rental_terms` or of one in `other_rates`, at that one's price. Left out, it is the rental's own `unit`, or the cheapest that fits when only `ends_at` is sent. Any other, or one sent for a service not rented by dates, is refused.
+    stay_unit: Literal["day", "night", "week", "half_month", "month"]
     # Who attends it. Required when the service needs a professional.
     professional_id: str
     # The unit it takes, for a service booked by unit. Left out, the first free one is given.
@@ -3556,7 +3560,7 @@ class RefundList(TypedDict):
 
 
 class RentalExtend(TypedDict, total=False):
-    # How many periods to add, for a rental sold that way. Send this or `ends_at`.
+    # How many periods to add, of the kind it was booked by (its `stay_unit`), for a rental sold that way. Send this or `ends_at`.
     added_units: int
     # When it ends now, in ISO 8601: one of the ends `GET /bookings/{id}/extension` lists. The end the booking already has changes nothing, so sending this again is safe.
     ends_at: str
@@ -3584,6 +3588,40 @@ class RentalExtensionOptionsItem(TypedDict):
     price: Money
 
 
+class RentalRate(TypedDict):
+    """Another period a rental is sold by, at its own price."""
+
+    # What one period of this rate is. Neither the rental's own `unit` nor another rate's.
+    unit: Literal["day", "night", "week", "half_month", "month"]
+    price: Money
+    # The fewest periods it is rented for.
+    min_units: int
+    # The most periods it is rented for; null: no limit of its own, up to 90 days or nights, 52 weeks, 24 half months or 12 months.
+    max_units: int | None
+
+
+class _RentalRateWriteRequired(TypedDict):
+    # What one period of this rate is. Neither the rental's own `unit` nor another rate's.
+    unit: Literal["day", "night", "week", "half_month", "month"]
+    # What one period of this rate costs, in the minor unit.
+    price: RentalRateWritePrice
+
+
+class RentalRateWrite(_RentalRateWriteRequired, total=False):
+    # The fewest periods it is rented for. Left out, 1.
+    min_units: int
+    # The most periods it is rented for. Left out or null, no limit of its own: up to 90 days or nights, 52 weeks, 24 half months or 12 months.
+    max_units: int | None
+
+
+class RentalRateWritePrice(TypedDict):
+    """What one period of this rate costs, in the minor unit."""
+
+    amount: int
+    # Must be the workspace's currency.
+    currency: str
+
+
 class RentalTerms(TypedDict):
     """How a rental sold by dates works."""
 
@@ -3599,6 +3637,8 @@ class RentalTerms(TypedDict):
     max_units: int | None
     # Whether it only starts and ends while the location is open.
     within_hours: bool
+    # The other periods it is sold by, each at its own price; empty when it is sold only by its `unit`.
+    other_rates: List[RentalRate]
 
 
 class _RentalTermsWriteRequired(TypedDict):
@@ -3617,6 +3657,8 @@ class RentalTermsWrite(_RentalTermsWriteRequired, total=False):
     max_units: int | None
     # Whether it only starts and ends while the location is open. `false` for a place that takes guests on a day its desk is closed. Left out, `true`.
     within_hours: bool
+    # The other periods it is sold by, each at its own price: a bed by the night that is also rented by the week and by the month. They share its hours and its units. The list replaces the saved one, and an empty one removes them. Left out, the saved ones stay, except one with the `unit` you send as the rental's own.
+    other_rates: List[RentalRateWrite]
 
 
 class Service(TypedDict):
@@ -3642,7 +3684,7 @@ class Service(TypedDict):
     duration_minutes: int | None
     # Set when it is rented by dates: it is booked by dates (`rental_starts` of its availability, `stay_units` of a booking) and not by the hour. Null for an appointment or a rental by the hour.
     rental_terms: RentalTerms | None
-    # What it costs. With `rental_terms`, what one period costs.
+    # What it costs. With `rental_terms`, what one period of its `unit` costs; the ones in `other_rates` have their own price.
     price: Money | None
     # The next list price the business scheduled, which a booking for that day or later already pays. Null when none is scheduled.
     scheduled_price: ServiceScheduledPrice | None
@@ -3748,9 +3790,9 @@ class ServiceWrite(_ServiceWriteRequired, total=False):
     description: str
     # How long a booking of it lasts. Required to create a service. A rental by dates (`rental_terms`) does not need it.
     duration_minutes: int
-    # The list price, in the minor unit. Required to create a service. With `rental_terms`, it is the price of one period.
+    # The list price, in the minor unit. Required to create a service. With `rental_terms`, it is the price of one period of its `unit`; the ones in `other_rates` have their own.
     price: ServiceWritePrice
-    # Set to rent it by dates instead of by the hour: a cabin, a car. The object replaces the terms the rental had. `null` goes back to renting it by the hour and needs `duration_minutes`. Left out, nothing changes. Bookings already made stay as they are.
+    # Set to rent it by dates instead of by the hour: a cabin, a car. The object replaces the terms the rental had, except `other_rates`, which stay when they are left out. `null` goes back to renting it by the hour and needs `duration_minutes`. Left out, nothing changes. Bookings already made stay as they are.
     rental_terms: RentalTermsWrite | None
     # `false` withdraws the service: it can no longer be booked, and its history stays. `true` brings it back.
     active: bool
@@ -3761,7 +3803,7 @@ class ServiceWrite(_ServiceWriteRequired, total=False):
 
 
 class ServiceWritePrice(TypedDict):
-    """The list price, in the minor unit. Required to create a service. With `rental_terms`, it is the price of one period."""
+    """The list price, in the minor unit. Required to create a service. With `rental_terms`, it is the price of one period of its `unit`; the ones in `other_rates` have their own."""
 
     amount: int
     # Must be the workspace's currency.
@@ -4662,9 +4704,9 @@ class _Bookings:
         """Sync services."""
         return self._client.request("POST", "/services/batch", body=body, query={"location_id": location_id})
 
-    def retrieve_service_availability(self, id: str, *, date: Optional[str] = None, date_from: Optional[str] = None, date_to: Optional[str] = None, professional_id: Optional[str] = None, stay_units: Optional[int] = None) -> Availability:
+    def retrieve_service_availability(self, id: str, *, date: Optional[str] = None, date_from: Optional[str] = None, date_to: Optional[str] = None, professional_id: Optional[str] = None, stay_units: Optional[int] = None, stay_unit: Optional[Literal["day", "night", "week", "half_month", "month"]] = None) -> Availability:
         """Retrieve a service's free times."""
-        return self._client.request("GET", "/services/" + path_id(id) + "/availability", query={"date": date, "date_from": date_from, "date_to": date_to, "professional_id": professional_id, "stay_units": stay_units})
+        return self._client.request("GET", "/services/" + path_id(id) + "/availability", query={"date": date, "date_from": date_from, "date_to": date_to, "professional_id": professional_id, "stay_units": stay_units, "stay_unit": stay_unit})
 
     def list_professionals(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, location_id: Optional[str] = None) -> ProfessionalList:
         """List professionals."""

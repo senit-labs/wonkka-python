@@ -19,7 +19,7 @@ from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Union
 from urllib.parse import quote, urlencode, urlsplit
 
 # The SDK's version, equal to the one in pyproject.toml.
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 # The statuses that say "send it again": nothing was wrong with the request.
 _RETRYABLE = frozenset({408, 429, 500, 502, 503, 504})
