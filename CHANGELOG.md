@@ -2,6 +2,14 @@
 
 Every release of the Wonkka API and its SDKs, which share one version.
 
+## 1.7.0 (2026-12-31)
+
+- Added the field: `GET /bookings response.data[].visit`.
+- Added the field: `POST /bookings request.visit`.
+- Added the field: `GET /services response.data[].place`.
+- Added the value "requested": `GET /work-order-stages response.data[].kind`.
+- Added the value "requested": `GET /work-orders response.data[].stage.kind`.
+
 ## 1.6.0 (2026-12-31)
 
 - Added the value "dining": `GET /account response.modules[]`.

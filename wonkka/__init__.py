@@ -418,6 +418,8 @@ class Booking(TypedDict):
     customer: BookingCustomer | None
     # Who comes, when it is not the customer who booked.
     attendee_name: str | None
+    # Where the business goes, for a service it gives at the customer's address. Null when the customer comes to the business.
+    visit: BookingVisit | None
     # Whether the customer came, as the team marked it once the time started. Null while nobody said: it is not a no-show by default.
     attendance: Literal["attended", "no_show"] | None
     # When the customer confirmed they are coming, from a reminder. Null until they do, and again when the booking moves to another time.
@@ -463,6 +465,14 @@ class BookingCustomer(TypedDict):
     phone: str | None
 
 
+class BookingVisit(TypedDict):
+    address: str
+    # How to find or enter it: the floor, the doorbell.
+    details: str | None
+    latitude: float | None
+    longitude: float | None
+
+
 class BookingAttendance(TypedDict):
     # `attended`: the customer came. `no_show`: they did not. `clear`: takes the mark back, and the booking's `attendance` reads null again.
     attendance: Literal["attended", "no_show", "clear"]
@@ -491,6 +501,8 @@ class BookingCreate(_BookingCreateRequired, total=False):
     external_id: str
     # Who comes, when it is not the customer who books, such as their son. The team sees the name on the booking, and the records the business asks for are that person's. The confirmation and the payment stay the customer's.
     attendee_name: str
+    # Where the business goes. Required when the service's `place` is `customer`, and not read for any other. The zones the business serves bind only what customers book on their own, so check them before booking.
+    visit: BookingCreateVisit
     # When it ends. Left out, the service's own duration decides. Not read when `stay_units` is sent. For a rental by dates, any time of the date it ends on: without `stay_unit`, the booking takes the cheapest of the periods it is sold by that goes exactly from one date to the other.
     ends_at: str
     # How many periods of `stay_unit`, for a rental by dates (the service's `rental_terms`). Left out, they are counted from `starts_at` to `ends_at` and, without an end, it is the fewest the rental takes. Sent for anything else, the booking is refused.
@@ -507,6 +519,19 @@ class BookingCreate(_BookingCreateRequired, total=False):
     payment_method: Literal["online", "online_transfer", "bank_transfer"]
     # For a system the team operates, such as the front desk's: `true` books as the team would in the panel. The minimum notice, the booking window and the records the business requires before booking, which bind only what customers book on their own, are not applied; the deposit asked of a customer who missed or moved bookings is not asked; and `payment_method` can be left out of a booking whose service has a `prepayment`: the customer pays at the place, and the booking waits as `pending_payment` until its payment, which `GET /payments` lists, is confirmed with `POST /payments/{id}/confirm`, as when the team picks paying at the place. The panel has no way to confirm such a booking unpaid, so neither does this. Left out, `false`.
     override_rules: bool
+
+
+class _BookingCreateVisitRequired(TypedDict):
+    address: str
+
+
+class BookingCreateVisit(_BookingCreateVisitRequired, total=False):
+    """Where the business goes. Required when the service's `place` is `customer`, and not read for any other. The zones the business serves bind only what customers book on their own, so check them before booking."""
+
+    # How to find or enter it: the floor, the doorbell.
+    details: str
+    latitude: float
+    longitude: float
 
 
 class BookingGroup(TypedDict):
@@ -3862,6 +3887,8 @@ class Service(TypedDict):
     name: str
     # Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each.
     alternate_names: List[str]
+    # Where it is given: `business`, the customer comes; `customer`, the business goes to the customer's address, which `createBooking` then asks for in `visit`.
+    place: Literal["business", "customer"]
     # Whether customers can book it now: false once it is switched off or left without a price. Lists return only bookable services; an event's data may carry one that is not.
     bookable: bool
     description: str | None
@@ -4574,7 +4601,7 @@ class WorkOrder(TypedDict):
     revision: int
     customer: WorkOrderCustomer
     asset: WorkOrderAsset
-    # The drop-off booking, when there was one.
+    # The booking it came with: the drop-off, or the visit to the customer.
     booking_id: str | None
     # The asset's reading at this visit.
     reading: int | None
@@ -4606,8 +4633,8 @@ class WorkOrderStage(TypedDict):
     object: Literal["work_order_stage"]
     location_id: str
     name: str
-    # What the stage means. `ready` is the one the customer is told to pick up from, `delivered` closes the work order once picked up and `canceled` closes it without the work.
-    kind: Literal["received", "diagnosis", "quote", "in_progress", "waiting", "ready", "delivered", "canceled"]
+    # What the stage means. `requested` holds what customers asked for in the chat until the team takes it, `ready` is the one with the work done (the customer is told to pick up, unless the team works at the customer's), `delivered` closes the work order and `canceled` closes it without the work.
+    kind: Literal["requested", "received", "diagnosis", "quote", "in_progress", "waiting", "ready", "delivered", "canceled"]
     # Whether the customer is told on WhatsApp when a work order enters it.
     notifies_customer: bool
     # Its place on the board, from 0 on the left.
