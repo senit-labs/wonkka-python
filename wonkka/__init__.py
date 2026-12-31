@@ -67,7 +67,7 @@ class Account(TypedDict):
     environment: Literal["live", "test"]
     workspace: AccountWorkspace
     # What the workspace has switched on in the locations the key reaches. An endpoint of a module that is off answers with its `*.not_enabled` error.
-    modules: List[Literal["reservations", "rentals", "classes", "memberships", "access", "commerce", "counter", "work_orders", "records", "payments", "staff", "resources", "analytics", "advanced_catalog", "satisfaction_surveys", "automatic_printing", "electronic_invoicing"]]
+    modules: List[Literal["reservations", "rentals", "classes", "memberships", "access", "commerce", "counter", "dining", "work_orders", "records", "payments", "staff", "resources", "analytics", "advanced_catalog", "satisfaction_surveys", "automatic_printing", "electronic_invoicing"]]
     api_key: AccountApiKey
 
 
@@ -88,7 +88,7 @@ class AccountWorkspace(TypedDict):
 class AccountApiKey(TypedDict):
     id: str
     name: str
-    scopes: List[Literal["locations:read", "products:read", "products:write", "customers:read", "customers:write", "customers.notes:read", "customers.notes:write", "records:read", "records:write", "conversations:read", "conversations:write", "messages:read", "surveys:read", "assistant.knowledge:read", "assistant.knowledge:write", "orders:read", "orders:write", "bookings:read", "bookings:write", "services:write", "classes:read", "classes:write", "memberships:read", "memberships:write", "work_orders:read", "work_orders:write", "access:read", "access:write", "payments:read", "payments:write", "refunds:write", "invoices:read", "events:read", "webhooks:read", "webhooks:write"]]
+    scopes: List[Literal["locations:read", "products:read", "products:write", "customers:read", "customers:write", "customers.notes:read", "customers.notes:write", "records:read", "records:write", "conversations:read", "conversations:write", "messages:read", "surveys:read", "assistant.knowledge:read", "assistant.knowledge:write", "orders:read", "orders:write", "bookings:read", "bookings:write", "services:write", "classes:read", "classes:write", "memberships:read", "memberships:write", "work_orders:read", "work_orders:write", "dining:read", "dining:write", "access:read", "access:write", "payments:read", "payments:write", "refunds:write", "invoices:read", "events:read", "webhooks:read", "webhooks:write"]]
     # The only location the key reaches, or null when it reaches all.
     location_id: str | None
 
@@ -1343,6 +1343,120 @@ class DeliveryOptionsSlotsItem(TypedDict):
     status: Literal["open", "full", "over", "closed", "not_here", "closed_for_orders"]
 
 
+class DiningSettings(TypedDict):
+    """How a location's dining room works."""
+
+    object: Literal["dining_settings"]
+    location_id: str
+    # The location's time zone, which its hours are read in.
+    timezone: str
+    # What each person who pays it is charged with a table's first order. Null when none is charged. Wonkka adds it by itself: never send it as an item.
+    cover: DiningSettingsCover | None
+    # Whether an order a diner sends from the table's QR is paid before it goes to the kitchen.
+    pay_ahead: bool
+    tips: DiningSettingsTips
+    # Whether the kitchen takes orders now. Null when it keeps no hours of its own.
+    kitchen: DiningSettingsKitchen | None
+    # Who serves tables, for a bill and its tips.
+    waiters: List[DiningSettingsWaitersItem]
+    # The parts of the room with tables.
+    areas: List[DiningSettingsAreasItem]
+    reservations: DiningSettingsReservations
+
+
+class DiningSettingsCover(TypedDict):
+    name: str
+    price: Money
+    note: str | None
+
+
+class DiningSettingsTips(TypedDict):
+    # Whether a tip is suggested when a table is charged.
+    suggested: bool
+    # The percentages suggested, none of them chosen.
+    percents: List[int]
+    # The least a tip must be, where the country's law sets one: a payment with less is refused. Null elsewhere.
+    minimum_percent: int | None
+
+
+class DiningSettingsKitchen(TypedDict):
+    open: bool
+    # When it stops taking orders, or takes them again. Null when that is not known.
+    changes_at: str | None
+
+
+class DiningSettingsWaitersItem(TypedDict):
+    id: str
+    name: str
+
+
+class DiningSettingsAreasItem(TypedDict):
+    id: str
+    name: str
+    outdoors: bool
+    covered: bool
+    heated: bool
+    # Whether a customer may ask to sit there.
+    bookable: bool
+
+
+class DiningSettingsReservations(TypedDict):
+    # Whether customers can reserve a table.
+    enabled: bool
+    # How long a table is kept for whoever reserved it.
+    duration_minutes: int
+    # The largest group that reserves on its own; the team arranges a bigger one.
+    max_guests: int
+    # How long before it a time can still be reserved.
+    notice_minutes: int
+    # How many days ahead a table can be reserved.
+    days_ahead: int
+    # What the business asks per person to keep a table, taken off the bill. Null when it asks nothing.
+    deposit_per_guest: Money | None
+    # A customer who cancels this many hours before gets the deposit back. Null: it is not returned.
+    refund_hours: int | None
+
+
+class DiningTable(TypedDict):
+    """A table of the dining room."""
+
+    id: str
+    object: Literal["table"]
+    location_id: str
+    # Its name or number, as the team and its QR say it.
+    name: str
+    # How many people it sits.
+    seats: int
+    floor: DiningTableFloor
+    # The part of the room it is in: a zone, the bar, or its floor when it is in none. Null when nothing says.
+    area: DiningTableArea | None
+    # What it needs now, the most urgent first: `new_order` has an order nobody accepted, `calling` asked for someone, `bill_requested` asked for the bill, `ready` has dishes to bring, `taken` is in use and needs nothing, and `free` has no open bill.
+    status: Literal["free", "taken", "new_order", "calling", "bill_requested", "ready"]
+    # Its open bill. Null while it is free.
+    bill_id: str | None
+    # The next reservation the team gave this table, when it is within three hours.
+    next_reservation_id: str | None
+    # The digital menu for this table, which its QR opens: an order sent from it goes on the table's bill. Null when the business has no site.
+    menu_url: str | None
+
+
+class DiningTableFloor(TypedDict):
+    id: str
+    name: str
+
+
+class DiningTableArea(TypedDict):
+    id: str
+    name: str
+
+
+class DiningTableList(TypedDict):
+    object: Literal["list"]
+    data: List[DiningTable]
+    # Send it as `cursor` to read the next page. Null on the last page.
+    next_cursor: str | None
+
+
 class DiscountCode(TypedDict):
     """A code a customer types to get a discount."""
 
@@ -1640,7 +1754,7 @@ class EnrollmentPaymentAmount(TypedDict):
 
 class _ErrorRequired(TypedDict):
     # A stable identifier for the error. Branch on this, never on `message`.
-    code: Literal["auth.missing_key", "auth.invalid_key", "auth.revoked_key", "auth.expired_key", "auth.invalid_token", "auth.insufficient_scope", "location.required", "location.not_found", "location.forbidden", "product.not_found", "product.cannot_delete", "product.stock_not_counted", "product.stock_out_of_range", "product_option.rejected", "advanced_catalog.required", "discount_code.rejected", "order.undo_expired", "order.cannot_reschedule", "order.cannot_delay", "order.not_found", "booking.rejected", "booking.cannot_cancel", "booking.cannot_reschedule", "booking.cannot_extend", "booking.attendance_rejected", "professional.not_found", "block.not_found", "block.rejected", "assistant_knowledge.rejected", "hours_change.not_found", "hours_change.rejected", "bookings.not_enabled", "service.not_found", "class.not_found", "enrollment.not_found", "gift_card.not_found", "gift_card.rejected", "membership.not_found", "enrollment.rejected", "enrollment.cannot_cancel", "classes.not_enabled", "membership.rejected", "membership.cannot_cancel", "work_orders.not_enabled", "work_order.not_found", "work_order.rejected", "work_order.stale", "work_order.payment_rejected", "work_order_item.not_found", "work_order_stage.not_found", "asset.not_found", "asset.rejected", "memberships.not_enabled", "membership.cannot_pause", "membership.cannot_resume", "membership.cannot_renew", "membership.schedule_rejected", "membership.benefit_rejected", "class.cannot_cancel", "enrollment.cannot_move", "enrollment.attendance_rejected", "records.not_enabled", "record_type.not_found", "record_request.not_found", "record_request.rejected", "access.not_enabled", "access_check.not_found", "check_in.rejected", "booking.not_found", "order.cannot_move", "order.changed", "order.rejected", "order.cannot_change", "order.payment_rejected", "payments.not_enabled", "api_key.owner_missing", "webhook.invalid_url", "webhook_endpoint.not_found", "webhook_endpoint.limit_reached", "webhook_endpoint.disabled", "webhook_delivery.not_found", "webhook_delivery.already_delivered", "webhook_delivery.in_progress", "quote.not_found", "payment.not_found", "payment.rejected", "booking.payment_rejected", "enrollment.payment_rejected", "live_charge.not_found", "live_charge.rejected", "refund.not_found", "refund.rejected", "dispute.not_found", "membership.coupon_rejected", "invoice.not_found", "customer.not_found", "customer.phone_taken", "customer.document_taken", "customer.identity_conflict", "conversation.not_found", "conversations.not_available", "conversation.window_closed", "conversation.held_by_other", "conversation.send_failed", "conversation.rejected", "commerce.not_enabled", "counter.not_enabled", "cash_shift.not_found", "option_answer.not_found", "request.invalid", "request.invalid_json", "request.unsupported_media_type", "request.too_large", "request.invalid_cursor", "request.not_found", "request.method_not_allowed", "idempotency.invalid_key", "idempotency.key_reused", "idempotency.in_progress", "rate_limit.exceeded", "server.error"]
+    code: Literal["auth.missing_key", "auth.invalid_key", "auth.revoked_key", "auth.expired_key", "auth.invalid_token", "auth.insufficient_scope", "location.required", "location.not_found", "location.forbidden", "product.not_found", "product.cannot_delete", "product.stock_not_counted", "product.stock_out_of_range", "product_option.rejected", "advanced_catalog.required", "discount_code.rejected", "order.undo_expired", "order.cannot_reschedule", "order.cannot_delay", "order.not_found", "booking.rejected", "booking.cannot_cancel", "booking.cannot_reschedule", "booking.cannot_extend", "booking.attendance_rejected", "professional.not_found", "block.not_found", "block.rejected", "assistant_knowledge.rejected", "hours_change.not_found", "dining.not_enabled", "table_bill.not_found", "table_bill.closed", "table_bill.rejected", "table_bill.order_rejected", "table_bill.payment_rejected", "table_bill.cannot_close", "table_reservation.not_found", "table_reservation.rejected", "table_reservation.cannot_cancel", "hours_change.rejected", "bookings.not_enabled", "service.not_found", "class.not_found", "enrollment.not_found", "gift_card.not_found", "gift_card.rejected", "membership.not_found", "enrollment.rejected", "enrollment.cannot_cancel", "classes.not_enabled", "membership.rejected", "membership.cannot_cancel", "work_orders.not_enabled", "work_order.not_found", "work_order.rejected", "work_order.stale", "work_order.payment_rejected", "work_order_item.not_found", "work_order_stage.not_found", "asset.not_found", "asset.rejected", "memberships.not_enabled", "membership.cannot_pause", "membership.cannot_resume", "membership.cannot_renew", "membership.schedule_rejected", "membership.benefit_rejected", "class.cannot_cancel", "enrollment.cannot_move", "enrollment.attendance_rejected", "records.not_enabled", "record_type.not_found", "record_request.not_found", "record_request.rejected", "access.not_enabled", "access_check.not_found", "check_in.rejected", "booking.not_found", "order.cannot_move", "order.changed", "order.rejected", "order.cannot_change", "order.payment_rejected", "payments.not_enabled", "api_key.owner_missing", "webhook.invalid_url", "webhook_endpoint.not_found", "webhook_endpoint.limit_reached", "webhook_endpoint.disabled", "webhook_delivery.not_found", "webhook_delivery.already_delivered", "webhook_delivery.in_progress", "quote.not_found", "payment.not_found", "payment.rejected", "booking.payment_rejected", "enrollment.payment_rejected", "live_charge.not_found", "live_charge.rejected", "refund.not_found", "refund.rejected", "dispute.not_found", "membership.coupon_rejected", "invoice.not_found", "customer.not_found", "customer.phone_taken", "customer.document_taken", "customer.identity_conflict", "conversation.not_found", "conversations.not_available", "conversation.window_closed", "conversation.held_by_other", "conversation.send_failed", "conversation.rejected", "commerce.not_enabled", "counter.not_enabled", "cash_shift.not_found", "option_answer.not_found", "request.invalid", "request.invalid_json", "request.unsupported_media_type", "request.too_large", "request.invalid_cursor", "request.not_found", "request.method_not_allowed", "idempotency.invalid_key", "idempotency.key_reused", "idempotency.in_progress", "rate_limit.exceeded", "server.error"]
     # What went wrong and how to fix it, for a developer.
     message: str
     # Send this to support to have the request traced.
@@ -1665,11 +1779,11 @@ class Event(TypedDict):
 
     id: str
     object: Literal["event"]
-    type: Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]
+    type: Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "table_bill.opened", "table_bill.updated", "table_bill.closed", "table_reservation.created", "table_reservation.updated", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]
     # A moment in UTC, in ISO 8601.
     created_at: str
-    # What the event is about as it is now, told apart by its `object`: an order, a location's order settings, a product, a booking, a service, a professional, a block, a class session, an enrollment, a membership, a check-in, a customer, a customer record, a conversation, a message, a survey response, a payment, an invoice, a work order or an asset (a credit note is an invoice with `kind: credit_note`). Null when it no longer exists, except a removed block, which is sent as it was, and a deleted product, which is sent as its `id` with `deleted: true`.
-    data: Order | OrderSettings | Product | ProductDeleted | Booking | Service | Professional | Block | ClassSession | Enrollment | Membership | CheckIn | Customer | CustomerRecord | Conversation | Message | SurveyResponse | Payment | Invoice | WorkOrder | Asset | None
+    # What the event is about as it is now, told apart by its `object`: an order, a location's order settings, a product, a booking, a service, a professional, a block, a class session, an enrollment, a membership, a check-in, a customer, a customer record, a conversation, a message, a survey response, a payment, an invoice, a work order, an asset, a table bill or a table reservation (a credit note is an invoice with `kind: credit_note`). Null when it no longer exists, except a removed block, which is sent as it was, and a deleted product, which is sent as its `id` with `deleted: true`.
+    data: Order | OrderSettings | Product | ProductDeleted | Booking | Service | Professional | Block | ClassSession | Enrollment | Membership | CheckIn | Customer | CustomerRecord | Conversation | Message | SurveyResponse | Payment | Invoice | WorkOrder | Asset | TableBill | TableReservation | None
 
 
 class EventList(TypedDict):
@@ -1869,7 +1983,7 @@ class LiveCharge(TypedDict):
 
 
 class LiveChargePays(TypedDict):
-    type: Literal["order", "booking", "enrollment", "membership", "work_order"]
+    type: Literal["order", "booking", "enrollment", "membership", "work_order", "table_reservation"]
     id: str
 
 
@@ -1931,7 +2045,7 @@ class Location(TypedDict):
     # How long a customer has to pay ahead for a booking, a class or an order before what was held for them is freed. Null when the location does not collect payments.
     payment_window_minutes: int | None
     # What the location has switched on that the owner's plan includes. An endpoint of a module that is off here answers with its `*.not_enabled` error.
-    modules: List[Literal["reservations", "rentals", "classes", "memberships", "access", "commerce", "counter", "work_orders", "records", "payments", "staff", "resources", "analytics", "advanced_catalog", "satisfaction_surveys", "automatic_printing", "electronic_invoicing"]]
+    modules: List[Literal["reservations", "rentals", "classes", "memberships", "access", "commerce", "counter", "dining", "work_orders", "records", "payments", "staff", "resources", "analytics", "advanced_catalog", "satisfaction_surveys", "automatic_printing", "electronic_invoicing"]]
     # A moment in UTC, in ISO 8601.
     created_at: str
 
@@ -2479,6 +2593,8 @@ class Order(TypedDict):
     notes: str | None
     # Where the order came from: WhatsApp, the panel (`dashboard`), the in-store counter, an import, this API or Wonkka itself.
     source: Literal["whatsapp", "dashboard", "counter", "import", "api", "system"]
+    # Where it is eaten, for a `dine_in` order. Null for any other.
+    dining: OrderDining | None
     # A moment in UTC, in ISO 8601.
     created_at: str
     # A moment in UTC, in ISO 8601.
@@ -2497,7 +2613,8 @@ class Order(TypedDict):
 
 
 class OrderFulfillment(TypedDict):
-    mode: Literal["pickup", "delivery", "shipping"]
+    # How it reaches the customer; `dine_in` is eaten at a table of the location.
+    mode: Literal["pickup", "delivery", "shipping", "dine_in"]
     # Where the order is on its way to the customer.
     status: Literal["pending", "accepted", "preparing", "ready", "delivering", "delivered", "canceled"]
     # When the customer asked for it; null is as soon as possible.
@@ -2583,6 +2700,20 @@ class OrderPromotionsItem(TypedDict):
     name: str
     # What it took off the order.
     amount: Money
+
+
+class OrderDining(TypedDict):
+    # The table it is taken to. Null until they sit down, and on a bill at no table.
+    table: OrderDiningTable | None
+    # The table bill it is on. Null until they sit down.
+    bill_id: str | None
+    # The table reservation it was ordered ahead for.
+    reservation_id: str | None
+
+
+class OrderDiningTable(TypedDict):
+    id: str
+    name: str
 
 
 class _OrderCancelRequired(TypedDict):
@@ -2756,7 +2887,7 @@ class OrderQuote(TypedDict):
 
 
 class OrderQuoteFulfillment(TypedDict):
-    mode: Literal["pickup", "delivery", "shipping"]
+    mode: Literal["pickup", "delivery", "shipping", "dine_in"]
     # When the order would be for; null is as soon as possible.
     scheduled_for: str | None
 
@@ -2780,8 +2911,8 @@ class OrderQuotePromotionsItem(TypedDict):
 
 
 class OrderQuoteBlockedByItem(TypedDict):
-    # `intake_paused`: the business is not taking orders now. `below_minimum`: what goes to an address adds up to less than the minimum.
-    reason: Literal["intake_paused", "below_minimum"]
+    # `intake_paused`: the business is not taking orders now. `below_minimum`: what goes to an address adds up to less than the minimum. `off_menu`: something in it is only sold at other hours (`menu_hours` in the order settings).
+    reason: Literal["intake_paused", "below_minimum", "off_menu"]
     # The reason as `order.rejected` would say it, in the workspace's language.
     detail: str
 
@@ -2828,8 +2959,24 @@ class OrderSettings(TypedDict):
     free_delivery_from: Money | None
     # The ways an order can be paid here. `cash` is paid when it is picked up or delivered, never for a shipment.
     payment_methods: List[Literal["online", "online_transfer", "bank_transfer", "cash"]]
+    # Parts of the catalog only sold at some hours, on the location's clock. A product in several is sold during each; one in none, at any time.
+    menu_hours: List[OrderSettingsMenuHoursItem]
     # Whether orders are being taken right now.
     intake: OrderSettingsIntake
+
+
+class OrderSettingsMenuHoursItem(TypedDict):
+    name: str
+    # The days it runs on in the location's week, 0 being Sunday.
+    weekdays: List[int]
+    hours: OrderSettingsMenuHoursItemHours
+    product_ids: List[str]
+    category_ids: List[str]
+
+
+class OrderSettingsMenuHoursItemHours(TypedDict):
+    start_time: str
+    end_time: str
 
 
 class OrderSettingsIntake(TypedDict):
@@ -2913,7 +3060,7 @@ class Payment(TypedDict):
     reference: str
     # Your id for the payment, when your system recorded it. Use it to address the payment as `ext:<external_id>`.
     external_id: str | None
-    # What it pays for: an order, a booking, an enrollment, a membership or a work order, by its `id`. Null for a payment asked for on its own.
+    # What it pays for: an order, a booking, an enrollment, a membership, a work order or the deposit of a table reservation, by its `id`. Null for a payment asked for on its own.
     pays: PaymentPays | None
     customer_id: str | None
     # The invoice issued for it, when there is one.
@@ -2962,7 +3109,7 @@ class PaymentSettlement(TypedDict):
 
 
 class PaymentPays(TypedDict):
-    type: Literal["order", "booking", "enrollment", "membership", "work_order"]
+    type: Literal["order", "booking", "enrollment", "membership", "work_order", "table_reservation"]
     id: str
 
 
@@ -3050,10 +3197,14 @@ class Product(TypedDict):
     components: List[ProductComponentsItem]
     # The catalog category it is listed under.
     category: ProductCategory | None
+    # Set while the business marked it as run out, whatever its `stock` says: `available` is 0 meanwhile. Null when it is not. One that comes back by itself sends no event.
+    sold_out: ProductSoldOut | None
     # Whether customers can be offered the product.
     active: bool
     # Whether the business recommends it first.
     featured: bool
+    # For food: who it suits, such as `gluten_free`, and the allergens it contains, such as `contains_milk`. Empty means the business has not said, never that it contains none.
+    food_labels: List[Literal["gluten_free", "vegan", "vegetarian", "lactose_free", "contains_gluten", "contains_milk", "contains_egg", "contains_fish", "contains_shellfish", "contains_peanuts", "contains_nuts", "contains_soy", "contains_sesame", "contains_sulphites"]]
     # What the business asks about each unit ordered, such as its scent or whether the customer brings a container. Send the answers picked in the order's `items[].answers`. Empty when it asks nothing.
     options: List[ProductOption]
     # A moment in UTC, in ISO 8601.
@@ -3084,6 +3235,34 @@ class ProductComponentsItem(TypedDict):
 class ProductCategory(TypedDict):
     id: str
     name: str
+
+
+class ProductSoldOut(TypedDict):
+    # When it comes back by itself. Null: once someone says it is back.
+    until: str | None
+
+
+class ProductAvailabilityList(TypedDict):
+    object: Literal["list"]
+    data: List[Product]
+    # Send it as `cursor` to read the next page. Null on the last page.
+    next_cursor: str | None
+
+
+class ProductAvailabilityRequest(TypedDict):
+    products: List[ProductAvailabilityRequestProductsItem]
+
+
+class _ProductAvailabilityRequestProductsItemRequired(TypedDict):
+    # The product's `id`, or `ext:` followed by your `external_id`.
+    product_id: str
+    # `false` marks it sold out: nobody can order it, on WhatsApp, the digital menu, the counter or here. `true` puts it back.
+    available: bool
+
+
+class ProductAvailabilityRequestProductsItem(_ProductAvailabilityRequestProductsItemRequired, total=False):
+    # For one sold out: `today` puts it back by itself the next morning, at 6 on the location's clock; `back` waits until it is made available again. Left out, `today`.
+    until: Literal["today", "back"]
 
 
 class ProductDeleted(TypedDict):
@@ -3257,6 +3436,8 @@ class ProductWrite(_ProductWriteRequired, total=False):
     description: str
     # Whether the business recommends it first.
     featured: bool
+    # For food: who it suits and the allergens it contains. The list replaces the one it had; left out, it stays. A dish that is `gluten_free` cannot also be `contains_gluten`. Families take none: each variant has its own.
+    food_labels: List[Literal["gluten_free", "vegan", "vegetarian", "lactose_free", "contains_gluten", "contains_milk", "contains_egg", "contains_fish", "contains_shellfish", "contains_peanuts", "contains_nuts", "contains_soy", "contains_sesame", "contains_sulphites"]]
     # `false` withdraws the product: customers are no longer offered it, and its history stays. `true` brings it back. Withdrawing a family withdraws its variants.
     active: bool
     # `family` creates or updates a family: a name that groups variants, with no price or stock of its own. `bundle` creates a bundle or turns a product into one: it is sold at its own price and delivers its `components`. Left out, a product sold as is, and a bundle stays a bundle. A product never becomes a family, nor a family a product.
@@ -3362,6 +3543,8 @@ class Promotion(TypedDict):
     payment_methods: List[Literal["online", "online_transfer", "bank_transfer", "cash"]]
     # The days it runs on in the location's week, 0 being Sunday.
     weekdays: List[int]
+    # The hours it runs at on those days, on the location's clock; null is all day. Hours that end at or before they start go on past midnight.
+    hours: PromotionHours | None
     # When it applies, no other promotion runs on the same order.
     exclusive: bool
 
@@ -3375,6 +3558,11 @@ class PromotionDiscount(TypedDict):
     percent: float | None
     # The amount off each unit for `fixed`, or the unit's price for `price`.
     amount: Money | None
+
+
+class PromotionHours(TypedDict):
+    start_time: str
+    end_time: str
 
 
 class PromotionList(TypedDict):
@@ -3921,6 +4109,338 @@ class SurveyResponseList(TypedDict):
     next_cursor: str | None
 
 
+class TableAvailability(TypedDict):
+    """When a group gets a table on a day."""
+
+    object: Literal["table_availability"]
+    location_id: str
+    # The day, as `YYYY-MM-DD` in the location's time zone.
+    date: str
+    guests: int
+    # The time zone the location keeps its hours in.
+    timezone: str
+    # The day's times. Empty when the location is closed.
+    times: List[TableAvailabilityTimesItem]
+
+
+class TableAvailabilityTimesItem(TypedDict):
+    # A moment in UTC, in ISO 8601.
+    starts_at: str
+    # The same, on the location's clock.
+    time: str
+    # Whether a table for them is free and a customer may still reserve that time.
+    available: bool
+
+
+class TableBill(TypedDict):
+    """What the people at a table owe, from when they sit until they leave."""
+
+    id: str
+    object: Literal["table_bill"]
+    location_id: str
+    # `open` while people are at the table; `closed` once it was freed.
+    status: Literal["open", "closed"]
+    # Where they sit. Null for a bill at no table, as one kept at the bar.
+    table: TableBillTable | None
+    # Who it is for, when it was opened at no table. It stays once they sit down.
+    name: str | None
+    # People at the table. Null until someone says.
+    guests: int | None
+    # Of them, those who pay no cover charge, such as children.
+    exempt_guests: int
+    # Who serves it, the first one first.
+    waiters: List[TableBillWaitersItem]
+    # The orders on it, oldest first, without the cancelled ones. Read one's items with `GET /orders/{id}`.
+    orders: List[TableBillOrdersItem]
+    # The discount code all its orders are priced with.
+    discount_code: str | None
+    # What its orders add up to, cover charge included.
+    total: Money
+    # What was collected of it, less what was given back.
+    paid: Money
+    # What is still owed.
+    balance: Money
+    # What was left as a tip. It is never part of `total`.
+    tips: Money
+    # They asked for someone at the table, and for what. Null once attended.
+    call: TableBillCall | None
+    # When they asked for the bill.
+    bill_requested_at: str | None
+    # A moment in UTC, in ISO 8601.
+    opened_at: str
+    closed_at: str | None
+    # A moment in UTC, in ISO 8601.
+    created_at: str
+    # When the bill itself last changed. Its orders and their payments keep their own.
+    updated_at: str
+
+
+class TableBillTable(TypedDict):
+    id: str
+    name: str
+
+
+class TableBillWaitersItem(TypedDict):
+    id: str
+    name: str
+
+
+class TableBillOrdersItem(TypedDict):
+    id: str
+    reference: str
+    total: Money
+    balance: Money
+
+
+class TableBillCall(TypedDict):
+    # A moment in UTC, in ISO 8601.
+    requested_at: str
+    reason: str
+
+
+class TableBillCreate(TypedDict, total=False):
+    # The table, from `GET /tables`. Leave it out and send `name` for a bill at no table.
+    table_id: str
+    # Who a bill at no table is for, as one kept at the bar. It has at least one letter. `moveTableBill` takes it to a table once they sit down.
+    name: str
+    # People at the table, whom the cover charge counts.
+    guests: int
+    # Of them, those who pay no cover charge.
+    exempt_guests: int
+    # Who serves it, from `waiters` of `GET /dining-settings`.
+    waiter_ids: List[str]
+
+
+class TableBillList(TypedDict):
+    object: Literal["list"]
+    data: List[TableBill]
+    # Send it as `cursor` to read the next page. Null on the last page.
+    next_cursor: str | None
+
+
+class TableBillMove(TypedDict):
+    # Where they sit now. A table with an open bill of its own joins it.
+    table_id: str
+
+
+class _TableBillOrderRequired(TypedDict):
+    items: List[TableBillOrderItemsItem]
+
+
+class TableBillOrder(_TableBillOrderRequired, total=False):
+    # Your own id for the order. Sending the same one again places nothing new and answers with the order already placed, so a retry is safe.
+    external_id: str
+    # Who orders: the customer's `id`, or `ext:` followed by your `external_id`. Left out, nobody in particular.
+    customer_id: str
+    # For the kitchen, about the whole order.
+    notes: str
+
+
+class _TableBillOrderItemsItemRequired(TypedDict):
+    # The product's `id`, or `ext:` followed by your `external_id`.
+    product_id: str
+    quantity: int
+
+
+class TableBillOrderItemsItem(_TableBillOrderItemsItemRequired, total=False):
+    notes: str
+    # The answers to the product's `options`. An option left unanswered takes its default; a required one without a default must be answered.
+    answers: List[TableBillOrderItemsItemAnswersItem]
+
+
+class _TableBillOrderItemsItemAnswersItemRequired(TypedDict):
+    # The `id` of an answer of one of the product's `options`.
+    answer_id: str
+
+
+class TableBillOrderItemsItemAnswersItem(_TableBillOrderItemsItemAnswersItemRequired, total=False):
+    # How many units of the line take it. Left out, all of them.
+    quantity: int
+
+
+class _TableBillPaymentRequired(TypedDict):
+    # How it was paid.
+    method: Literal["cash", "bank_transfer", "card", "other"]
+
+
+class TableBillPayment(_TableBillPaymentRequired, total=False):
+    # What was collected, without the tip. Left out, it is everything the bill still owes. It pays the oldest orders first.
+    amount: TableBillPaymentAmount
+    # What they left on top, kept apart from the sale.
+    tip: TableBillPaymentTip
+    # `true` frees the table once nothing is owed. Left out, it stays open.
+    close: bool
+    # Your id for the payment. Sending the same one again records nothing new, so a retry is safe.
+    external_id: str
+    note: str
+
+
+class TableBillPaymentAmount(TypedDict):
+    """What was collected, without the tip. Left out, it is everything the bill still owes. It pays the oldest orders first."""
+
+    amount: int
+    currency: str
+
+
+class _TableBillPaymentTipRequired(TypedDict):
+    amount: TableBillPaymentTipAmount
+
+
+class TableBillPaymentTip(_TableBillPaymentTipRequired, total=False):
+    """What they left on top, kept apart from the sale."""
+
+    # How the tip was left. Left out, like the payment.
+    method: Literal["cash", "bank_transfer", "card", "other"]
+    # Whose it is, shared in equal parts. Left out, of who serves the table; with nobody serving, the whole team's.
+    waiter_ids: List[str]
+
+
+class TableBillPaymentTipAmount(TypedDict):
+    amount: int
+    currency: str
+
+
+class TableBillUpdate(TypedDict, total=False):
+    # People at the table now. Their cover charges are added to the bill or taken off it.
+    guests: int
+    # Of them, those who pay no cover charge.
+    exempt_guests: int
+    # Who serves it from now on, all of them.
+    waiter_ids: List[str]
+    # `true` tells the team the table asked for the bill; `false` that somebody took it.
+    bill_requested: bool
+    # Somebody went to the table that was calling.
+    call_answered: Literal[True]
+
+
+class TableReservation(TypedDict):
+    """A table kept for a customer."""
+
+    id: str
+    object: Literal["table_reservation"]
+    # Its number, as the business and the customer read it.
+    reference: str
+    # Your own id for it, when your system made it. Use it to address the reservation as `ext:<external_id>`.
+    external_id: str | None
+    location_id: str
+    # `awaiting_deposit` waits for the customer to pay to keep the table, until `expires_at`; `confirmed` keeps it; `seated` arrived; `no_show` did not come; `canceled` will not happen.
+    status: Literal["awaiting_deposit", "confirmed", "seated", "no_show", "canceled"]
+    customer: TableReservationCustomer
+    guests: int
+    # A moment in UTC, in ISO 8601.
+    starts_at: str
+    # Until when the table is kept for them.
+    ends_at: str
+    # The table the team gave them. Null: any that is free when they come.
+    table: TableReservationTable | None
+    # The part of the room they asked for. Null: any.
+    area: TableReservationArea | None
+    notes: str | None
+    # What they pay to keep the table, taken off their bill. Null when nothing was asked.
+    deposit: TableReservationDeposit | None
+    # The table bill opened when they sat down.
+    bill_id: str | None
+    # Where it came from: WhatsApp, the panel (`dashboard`) or this API, mostly.
+    source: Literal["whatsapp", "dashboard", "counter", "import", "api", "system"]
+    # Until when the deposit can be paid.
+    expires_at: str | None
+    seated_at: str | None
+    no_show_at: str | None
+    canceled_at: str | None
+    # A moment in UTC, in ISO 8601.
+    created_at: str
+    # A moment in UTC, in ISO 8601.
+    updated_at: str
+
+
+class TableReservationCustomer(TypedDict):
+    id: str
+    external_id: str | None
+    name: str | None
+    phone: str | None
+
+
+class TableReservationTable(TypedDict):
+    id: str
+    name: str
+
+
+class TableReservationArea(TypedDict):
+    id: str
+    name: str
+
+
+class TableReservationDeposit(TypedDict):
+    total: Money
+    # What the business collected and still keeps, online or by hand: everything collected less `refunded`.
+    paid: Money
+    # What was given back to the customer, of what they had paid.
+    refunded: Money
+    # What is still owed: `total` less everything collected, which is `paid` plus `refunded`, and never below 0. A refund does not reopen the debt: paid in full and then refunded in full, it reads `paid` 0, `refunded` the total and `balance` 0.
+    balance: Money
+
+
+class TableReservationCancel(TypedDict, total=False):
+    # Whether the customer is told on WhatsApp. Left out, they are.
+    notify_customer: bool
+
+
+class _TableReservationCreateRequired(TypedDict):
+    # Who it is for: the customer's `id`, or `ext:` followed by your `external_id`. Create the customer first with `PUT /customers/{id}`.
+    customer_id: str
+    # When they come, in ISO 8601: one of the times of `GET /table-availability`.
+    starts_at: str
+    guests: int
+
+
+class TableReservationCreate(_TableReservationCreateRequired, total=False):
+    # Your own id for the reservation. Sending the same one again makes nothing new and answers with the one already made, so a retry is safe.
+    external_id: str
+    # A table for them, from `GET /tables`. Left out, any that is free when they come.
+    table_id: str
+    # The part of the room they asked for, from `areas` of `GET /dining-settings`. Left out, any.
+    area_id: str
+    # What they asked for.
+    notes: str
+    # Whether the customer is told on WhatsApp. Left out, they are.
+    notify_customer: bool
+    # For a system the team operates: `true` reserves as the team can, over a full room, outside the hours and past what customers may reserve on their own. Left out, `false`.
+    override_rules: bool
+
+
+class TableReservationList(TypedDict):
+    object: Literal["list"]
+    data: List[TableReservation]
+    # Send it as `cursor` to read the next page. Null on the last page.
+    next_cursor: str | None
+
+
+class _TableReservationSeatRequired(TypedDict):
+    # The table they sit at.
+    table_id: str
+
+
+class TableReservationSeat(_TableReservationSeatRequired, total=False):
+    # `true` sits them at a table that is taken, on its bill. Left out, a taken table is refused.
+    join: bool
+
+
+class TableReservationUpdate(TypedDict, total=False):
+    # When they come now, in ISO 8601.
+    starts_at: str
+    guests: int
+    # Another table for them; `null` leaves it for when they come.
+    table_id: str | None
+    # Another part of the room; `null` is any.
+    area_id: str | None
+    # What they asked for; `null` clears it.
+    notes: str | None
+    # Whether a customer whose time changed is told on WhatsApp. Left out, they are.
+    notify_customer: bool
+    # For a system the team operates: `true` reserves as the team can, over a full room, outside the hours and past what customers may reserve on their own. Left out, `false`.
+    override_rules: bool
+
+
 class WebhookDelivery(TypedDict):
     """One event on its way to one of your endpoints."""
 
@@ -3965,7 +4485,7 @@ class WebhookEndpoint(TypedDict):
     name: str
     url: str
     # The event types it hears about. Empty, for an endpoint made in the panel, is every event except `message.received` and `record.completed`.
-    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
+    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "table_bill.opened", "table_bill.updated", "table_bill.closed", "table_reservation.created", "table_reservation.updated", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
     # The location it is held to when a key held to one location made it: it then hears only that location's events and workspace-level ones. Null: every location.
     location_id: str | None
     # `active` receives events; `failing` did not answer the last ones and is still tried; `disabled` receives nothing, switched off by you or after failing for days.
@@ -3985,7 +4505,7 @@ class _WebhookEndpointCreateRequired(TypedDict):
 
 class WebhookEndpointCreate(_WebhookEndpointCreateRequired, total=False):
     # The event types it hears about. The key must be able to read each one: an event needs the read scope of what it is about, and naming one the key cannot read answers `auth.insufficient_scope`. Empty is every event the key may read, written out in the answer's `events`, except `message.received` and `record.completed`, which have to be named.
-    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
+    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "table_bill.opened", "table_bill.updated", "table_bill.closed", "table_reservation.created", "table_reservation.updated", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
 
 
 class WebhookEndpointCreated(TypedDict):
@@ -3996,7 +4516,7 @@ class WebhookEndpointCreated(TypedDict):
     name: str
     url: str
     # The event types it hears about. Empty, for an endpoint made in the panel, is every event except `message.received` and `record.completed`.
-    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
+    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "table_bill.opened", "table_bill.updated", "table_bill.closed", "table_reservation.created", "table_reservation.updated", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
     # The location it is held to when a key held to one location made it: it then hears only that location's events and workspace-level ones. Null: every location.
     location_id: str | None
     # `active` receives events; `failing` did not answer the last ones and is still tried; `disabled` receives nothing, switched off by you or after failing for days.
@@ -4026,7 +4546,7 @@ class WebhookEndpointUpdate(TypedDict, total=False):
     # `false` switches it off; `true` switches it back on with a clean record.
     enabled: bool
     # The event types it hears about. The key must be able to read each one: an event needs the read scope of what it is about, and naming one the key cannot read answers `auth.insufficient_scope`. Empty is every event the key may read, written out in the answer's `events`, except `message.received` and `record.completed`, which have to be named.
-    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
+    events: List[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "table_bill.opened", "table_bill.updated", "table_bill.closed", "table_reservation.created", "table_reservation.updated", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]]
 
 
 class WebhookTest(TypedDict):
@@ -4326,6 +4846,14 @@ class CancelLiveChargeBody(TypedDict):
     pass
 
 
+class CloseTableBillBody(TypedDict):
+    pass
+
+
+class MarkTableReservationNoShowBody(TypedDict):
+    pass
+
+
 class SendWorkOrderQuoteBody(TypedDict):
     pass
 
@@ -4387,6 +4915,10 @@ class _Products:
     def list_stock_adjustments(self, id: str, *, limit: Optional[int] = None, cursor: Optional[str] = None, location_id: Optional[str] = None) -> StockAdjustmentList:
         """List a product's stock adjustments."""
         return self._client.request("GET", "/products/" + path_id(id) + "/stock-adjustments", query={"limit": limit, "cursor": cursor, "location_id": location_id})
+
+    def set_availability(self, body: ProductAvailabilityRequest, *, location_id: Optional[str] = None) -> ProductAvailabilityList:
+        """Mark products as sold out or available."""
+        return self._client.request("POST", "/products/availability", body=body, query={"location_id": location_id})
 
     def set_option_answers_availability(self, body: OptionAnswerAvailabilityRequest, *, location_id: Optional[str] = None) -> OptionAnswerAvailabilityList:
         """Mark option answers sold out or back."""
@@ -4861,9 +5393,9 @@ class _Payments:
     def __init__(self, client: Client) -> None:
         self._client = client
 
-    def list(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, location_id: Optional[str] = None, status: Optional[Literal["pending", "pending_review", "paid", "refund_processing", "refunded", "disputed", "failed", "canceled", "expired"]] = None, method: Optional[Literal["cash", "bank_transfer", "card", "other"]] = None, paid_after: Optional[str] = None, paid_before: Optional[str] = None, order_id: Optional[str] = None, booking_id: Optional[str] = None, enrollment_id: Optional[str] = None, membership_id: Optional[str] = None, work_order_id: Optional[str] = None, customer_id: Optional[str] = None) -> PaymentList:
+    def list(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, location_id: Optional[str] = None, status: Optional[Literal["pending", "pending_review", "paid", "refund_processing", "refunded", "disputed", "failed", "canceled", "expired"]] = None, method: Optional[Literal["cash", "bank_transfer", "card", "other"]] = None, paid_after: Optional[str] = None, paid_before: Optional[str] = None, order_id: Optional[str] = None, booking_id: Optional[str] = None, enrollment_id: Optional[str] = None, membership_id: Optional[str] = None, work_order_id: Optional[str] = None, table_reservation_id: Optional[str] = None, customer_id: Optional[str] = None) -> PaymentList:
         """List payments."""
-        return self._client.request("GET", "/payments", query={"limit": limit, "cursor": cursor, "location_id": location_id, "status": status, "method": method, "paid_after": paid_after, "paid_before": paid_before, "order_id": order_id, "booking_id": booking_id, "enrollment_id": enrollment_id, "membership_id": membership_id, "work_order_id": work_order_id, "customer_id": customer_id})
+        return self._client.request("GET", "/payments", query={"limit": limit, "cursor": cursor, "location_id": location_id, "status": status, "method": method, "paid_after": paid_after, "paid_before": paid_before, "order_id": order_id, "booking_id": booking_id, "enrollment_id": enrollment_id, "membership_id": membership_id, "work_order_id": work_order_id, "table_reservation_id": table_reservation_id, "customer_id": customer_id})
 
     def retrieve(self, id: str) -> Payment:
         """Retrieve a payment."""
@@ -5003,6 +5535,83 @@ class _WorkOrders:
         return self._client.request("POST", "/work-orders/" + path_id(id) + "/payments", body=body)
 
 
+class _DiningRoom:
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    def list_tables(self, *, location_id: Optional[str] = None) -> DiningTableList:
+        """List tables."""
+        return self._client.request("GET", "/tables", query={"location_id": location_id})
+
+    def retrieve_dining_settings(self, *, location_id: Optional[str] = None) -> DiningSettings:
+        """Retrieve the dining room's settings."""
+        return self._client.request("GET", "/dining-settings", query={"location_id": location_id})
+
+    def list_table_bills(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, location_id: Optional[str] = None, status: Optional[Literal["open", "closed"]] = None, table_id: Optional[str] = None, opened_after: Optional[str] = None) -> TableBillList:
+        """List table bills."""
+        return self._client.request("GET", "/table-bills", query={"limit": limit, "cursor": cursor, "location_id": location_id, "status": status, "table_id": table_id, "opened_after": opened_after})
+
+    def retrieve_table_bill(self, id: str) -> TableBill:
+        """Retrieve a table bill."""
+        return self._client.request("GET", "/table-bills/" + path_id(id))
+
+    def open_table_bill(self, body: TableBillCreate, *, location_id: Optional[str] = None) -> TableBill:
+        """Open a table's bill."""
+        return self._client.request("POST", "/table-bills", body=body, query={"location_id": location_id})
+
+    def update_table_bill(self, id: str, body: TableBillUpdate) -> TableBill:
+        """Update a table bill."""
+        return self._client.request("POST", "/table-bills/" + path_id(id), body=body)
+
+    def create_table_bill_order(self, id: str, body: TableBillOrder) -> Order:
+        """Order for a table."""
+        return self._client.request("POST", "/table-bills/" + path_id(id) + "/orders", body=body)
+
+    def move_table_bill(self, id: str, body: TableBillMove) -> TableBill:
+        """Move a bill to another table."""
+        return self._client.request("POST", "/table-bills/" + path_id(id) + "/move", body=body)
+
+    def record_table_bill_payment(self, id: str, body: TableBillPayment) -> TableBill:
+        """Record a table's payment."""
+        return self._client.request("POST", "/table-bills/" + path_id(id) + "/payments", body=body)
+
+    def close_table_bill(self, id: str, body: CloseTableBillBody) -> TableBill:
+        """Close a table's bill."""
+        return self._client.request("POST", "/table-bills/" + path_id(id) + "/close", body=body)
+
+    def retrieve_table_availability(self, *, location_id: Optional[str] = None, date: str, guests: int, area_id: Optional[str] = None) -> TableAvailability:
+        """Retrieve the free times for a table."""
+        return self._client.request("GET", "/table-availability", query={"location_id": location_id, "date": date, "guests": guests, "area_id": area_id})
+
+    def list_table_reservations(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, location_id: Optional[str] = None, status: Optional[Literal["awaiting_deposit", "confirmed", "seated", "no_show", "canceled"]] = None, starts_after: Optional[str] = None, starts_before: Optional[str] = None, customer_id: Optional[str] = None) -> TableReservationList:
+        """List table reservations."""
+        return self._client.request("GET", "/table-reservations", query={"limit": limit, "cursor": cursor, "location_id": location_id, "status": status, "starts_after": starts_after, "starts_before": starts_before, "customer_id": customer_id})
+
+    def retrieve_table_reservation(self, id: str) -> TableReservation:
+        """Retrieve a table reservation."""
+        return self._client.request("GET", "/table-reservations/" + path_id(id))
+
+    def create_table_reservation(self, body: TableReservationCreate, *, location_id: Optional[str] = None) -> TableReservation:
+        """Reserve a table."""
+        return self._client.request("POST", "/table-reservations", body=body, query={"location_id": location_id})
+
+    def update_table_reservation(self, id: str, body: TableReservationUpdate) -> TableReservation:
+        """Update a table reservation."""
+        return self._client.request("POST", "/table-reservations/" + path_id(id), body=body)
+
+    def cancel_table_reservation(self, id: str, body: TableReservationCancel) -> TableReservation:
+        """Cancel a table reservation."""
+        return self._client.request("POST", "/table-reservations/" + path_id(id) + "/cancel", body=body)
+
+    def seat_table_reservation(self, id: str, body: TableReservationSeat) -> TableReservation:
+        """Seat a table reservation."""
+        return self._client.request("POST", "/table-reservations/" + path_id(id) + "/seat", body=body)
+
+    def mark_table_reservation_no_show(self, id: str, body: MarkTableReservationNoShowBody) -> TableReservation:
+        """Mark a table reservation as a no-show."""
+        return self._client.request("POST", "/table-reservations/" + path_id(id) + "/no-show", body=body)
+
+
 class _Invoices:
     def __init__(self, client: Client) -> None:
         self._client = client
@@ -5053,7 +5662,7 @@ class _Events:
     def __init__(self, client: Client) -> None:
         self._client = client
 
-    def list(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, type: Optional[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]] = None) -> EventList:
+    def list(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, type: Optional[Literal["order.created", "order.updated", "order.overdue", "order_intake.updated", "product.created", "product.updated", "product.deleted", "product.stock_changed", "table_bill.opened", "table_bill.updated", "table_bill.closed", "table_reservation.created", "table_reservation.updated", "booking.created", "booking.updated", "class_session.created", "class_session.updated", "enrollment.created", "enrollment.updated", "enrollment.waitlist_offered", "membership.created", "membership.updated", "membership.payment_due", "membership.payment_paid", "membership.expired", "membership.plan_change_requested", "membership.renewal_requested", "check_in.created", "work_order.created", "work_order.updated", "asset.created", "asset.updated", "service.created", "service.updated", "professional.created", "professional.updated", "block.created", "block.deleted", "customer.created", "customer.updated", "record.completed", "conversation.handoff_requested", "conversation.resolved", "message.received", "survey.responded", "payment.created", "payment.paid", "payment.failed", "payment.expired", "payment.canceled", "payment.refunded", "payment.review_required", "payment.disputed", "invoice.issued", "credit_note.issued"]] = None) -> EventList:
         """List events."""
         return self._client.request("GET", "/events", query={"limit": limit, "cursor": cursor, "type": type})
 
@@ -5092,6 +5701,7 @@ class Wonkka:
         self.access = _Access(client)
         self.payments = _Payments(client)
         self.work_orders = _WorkOrders(client)
+        self.dining_room = _DiningRoom(client)
         self.invoices = _Invoices(client)
         self.webhooks = _Webhooks(client)
         self.events = _Events(client)
